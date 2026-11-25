@@ -2030,6 +2030,13 @@ fn language_id_for(
         && crate::sourcelang::effective_compiler(file, bytes).is_golang()
     {
         Some("golang")
+    } else if kuna_decomp::kuna_borlandabi::borlandabi_env_enabled()
+        && arch == Architecture::I386
+        && crate::loader::kuna_borlandpe::is_borland_pe(bytes)
+    {
+        // (kuna `borlandabi`) A Borland-linked PE passes its first three arguments
+        // in EAX, EDX and ECX, which the Windows default model never reads.
+        Some("borlandcpp")
     } else {
         model
     };
@@ -2324,6 +2331,8 @@ pub fn elf_language_ids() -> Vec<String> {
             out.push(id);
         }
     }
+    // (kuna `borlandabi`) The Borland-model id a Borland-linked PE composes.
+    out.extend(compose_language_id(Architecture::I386, "LE", Some("borlandcpp")));
     out.extend(crate::loader::kuna_ppcaputarget::language_ids());
     out.extend(crate::loader::kuna_ppc64elfv2target::language_ids());
     out.extend(crate::loader::kuna_mipstarget::language_ids());

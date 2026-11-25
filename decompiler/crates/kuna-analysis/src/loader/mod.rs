@@ -36,6 +36,8 @@ pub(crate) mod kuna_ppc64elfv2target;
 #[cfg(test)]
 mod powerpc_apu_tests;
 pub(crate) mod kuna_mipstarget;
+// (kuna `borlandabi`) Recognize a 32-bit PE that Borland's linker built.
+pub mod kuna_borlandpe;
 #[cfg(test)]
 mod mips_target_tests;
 // (kuna) ELF import markup read out of `PT_DYNAMIC`, for an image whose section

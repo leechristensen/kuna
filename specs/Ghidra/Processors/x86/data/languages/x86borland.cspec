@@ -38,13 +38,23 @@
         <pentry minsize="1" maxsize="4">
           <register name="ECX"/>
         </pentry>
-        <pentry minsize="1" maxsize="500" align="4">
+        <pentry minsize="1" maxsize="500" align="4" pushorder="lefttoright">   <!-- (kuna) the first stack argument is pushed first -->
           <addr offset="4" space="stack"/>
         </pentry>
+        <rule>   <!-- (kuna) a floating-point argument never takes a register -->
+          <datatype name="float"/>
+          <goto_stack/>
+        </rule>
       </input>
-      <output>
+      <output killedbycall="true">
+        <pentry minsize="4" maxsize="10" metatype="float" extension="float">   <!-- (kuna) -->
+          <register name="ST0"/>
+        </pentry>
         <pentry minsize="1" maxsize="4">
           <register name="EAX"/>
+        </pentry>
+        <pentry minsize="5" maxsize="8">   <!-- (kuna) -->
+          <addr space="join" piece1="EDX" piece2="EAX"/>
         </pentry>
       </output>
       <unaffected>
@@ -67,6 +77,9 @@
       </pentry>
     </input>
     <output>
+      <pentry minsize="4" maxsize="10" metatype="float" extension="float">   <!-- (kuna) -->
+        <register name="ST0"/>
+      </pentry>
       <pentry minsize="1" maxsize="4">
         <register name="EAX"/>
       </pentry>
@@ -95,6 +108,9 @@
       </pentry>
     </input>
     <output>
+      <pentry minsize="4" maxsize="10" metatype="float" extension="float">   <!-- (kuna) -->
+        <register name="ST0"/>
+      </pentry>
       <pentry minsize="1" maxsize="4">
         <register name="EAX"/>
       </pentry>
@@ -123,6 +139,9 @@
       </pentry>
     </input>
     <output>
+      <pentry minsize="4" maxsize="10" metatype="float" extension="float">   <!-- (kuna) -->
+        <register name="ST0"/>
+      </pentry>
       <pentry minsize="1" maxsize="4">
         <register name="EAX"/>
       </pentry>

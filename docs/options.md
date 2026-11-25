@@ -694,6 +694,10 @@ Three tiers:
 | a go function returning two values loses the second and the statements computing it | [`goabi`](#goabi----auto--off-default-auto) |
 | go output full of unassigned register-commented locals | [`goabi`](#goabi----auto--off-default-auto) |
 | multi-return go call sites read registers the call never defines | [`goabi`](#goabi----auto--off-default-auto) |
+| a 32-bit Borland or Delphi function declares int v1; // eax and reads it as its first argument | [`borlandabi`](#borlandabi----auto--off-default-auto) |
+| calls in a Borland binary pass only the stack arguments and drop the values set in EAX, EDX and ECX | [`borlandabi`](#borlandabi----auto--off-default-auto) |
+| a Borland function with more than three arguments reads its stack parameters in reverse order | [`borlandabi`](#borlandabi----auto--off-default-auto) |
+| a float-returning Borland function decompiles as void | [`borlandabi`](#borlandabi----auto--off-default-auto) |
 | go decompile shows runtime.newobject(&DAT_...) or convT(&DAT_...) with no hint which type is allocated | [`gotypeglobals`](#gotypeglobals----on--off-default-on) |
 | interface conversion call sites in go output pass anonymous dat_ globals | [`gotypeglobals`](#gotypeglobals----on--off-default-on) |
 | go:itab interface-dispatch tables render as bare &DAT_ addresses instead of go:itab.<concrete>,<interface> | [`gotypeglobals`](#gotypeglobals----on--off-default-on) |
@@ -2359,6 +2363,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** Leave auto: on a Go binary the golang cspec is the difference between invisible parameters with deleted statements and recovered register arguments with the multi-return join; flip off to read a Go image under the platform C model (comparing against another tool, or triaging a suspected cspec defect). Non-Go binaries never see the option either way.
 - **Where / provenance:** P1/environment-binding · kuna · analysis-enablement · kuna-multilang-goabi
 - **Example:** `option goabi off`
+
+### `borlandabi` -- auto | off, default `auto`
+
+- **Symptoms:** a 32-bit Borland or Delphi function declares int v1; // eax and reads it as its first argument; calls in a Borland binary pass only the stack arguments and drop the values set in EAX, EDX and ECX; a Borland function with more than three arguments reads its stack parameters in reverse order; a float-returning Borland function decompiles as void.
+- **What it does:** 32-bit x86 PE built by Borland's linker (Borland C++, C++Builder, Delphi): select the vendored Borland compiler spec. Borland's default register convention (`-pr` / `__fastcall`, Delphi's `register`) passes the first three arguments that fit a register in EAX, EDX and ECX, pushes the rest first to last and returns a float in ST0, while the Windows default model reads every argument from the stack: under it a Borland function's register parameters render as never-assigned locals (`int v1; // eax`) and every call drops its first three arguments. At `auto` (default) a PE32 i386 image with no MSVC Rich header that carries Borland's DOS stub (the 16-byte program at 0x40 and "This program must be run under Win32"), or linker version 2.25 and the runtime's "Borland C++ - Copyright" banner, composes the `:borlandcpp` compiler field in its SLEIGH language id; every other image is untouched. The vendored spec is Ghidra's with three kuna additions to its `__fastcall` default: stack arguments ordered first to last (`pushorder="lefttoright"`), floating-point arguments sent to the stack, and the ST0 and EDX:EAX results the other x86 Windows models already declare. The id is composed inside `load file`, so the option travels as the KUNA_BORLANDABI environment variable (the goabi/sourcelang loadtime pattern).
+- **When to flip:** Leave auto: on a Borland binary the Borland model is the difference between parameters recovered from EAX/EDX/ECX and calls that drop their first three arguments. Flip off to read the image under the Windows __stdcall model (comparing with another tool, or a module built with `-pc`/`__cdecl` throughout). Images other linkers built never see the option either way.
+- **Where / provenance:** P1/environment-binding · kuna · analysis-enablement · kuna-borlandabi
+- **Example:** `option borlandabi off`
 
 ### `gotypeglobals` -- on | off, default `on`
 

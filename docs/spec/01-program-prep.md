@@ -411,6 +411,28 @@ go1.22 hello-world (1,544 functions): functions with recovered parameters
 544 → 992, functions reading a never-assigned register local 853 → 501, zero
 failures either way.
 
+(kuna) **A 32-bit x86 PE that Borland's linker built composes `:borlandcpp`**
+(`decompiler/crates/kuna-analysis/src/loadimage_object.rs (language_id_for)`,
+option `borlandabi auto|off`, default auto, carried as the `KUNA_BORLANDABI`
+loadtime environment gate like `goabi`). Borland C++ (`-pr`), C++Builder and
+Delphi pass the first three arguments that fit a register in EAX, EDX and ECX;
+under the Windows `__stdcall` default those parameters are never-assigned
+locals and every call drops them. The recognizer
+(`decompiler/crates/kuna-analysis/src/loader/kuna_borlandpe.rs (is_borland_pe)`)
+takes a PE32 i386 image with no MSVC `Rich` header that carries Borland's DOS
+stub (the 16-byte program at 0x40 and "This program must be run under Win32",
+the two signals Ghidra's `PeLoader.CompilerOpinion` reads), or linker version
+2.25 with the runtime's "Borland C++ - Copyright" banner, which covers tools
+that replace the stub with a DOS extender. Ghidra also reads the PE header
+offset (0x100 as Delphi, 0x200 as C++), but `ilink32` writes C++ images at
+0x100 too, so no Delphi split is made; both use the same register convention.
+Over 19,333 32-bit PEs on a development machine the recognizer accepts 2,021,
+all of them Borland-linked, and no image another linker built. On a 3.5 MB
+Borland C++ 5.02 application whose matching source gives 397 sampled
+functions' exact signatures, parameter lists recovered exactly rose from 23%
+to 81%, and stack arguments of mixed type read in source order in every
+sampled function whose types were recovered (chapter 04, `pushorder`).
+
 On AMD64 ELF with `goabi auto`, the Go function-table pass
 (`decompiler/crates/kuna-analysis/src/analyzers/pclntab/kuna_goabi0.rs`)
 compares the original defined text symbols with the pclntab entries. A

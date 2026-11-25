@@ -1693,6 +1693,9 @@ pub struct Architecture {
     /// (kuna `goabi`) Select the vendored golang compiler spec for a Go image
     /// (the catalog-visible mirror of the `KUNA_GOABI` load-time env gate).
     pub analysis_goabi: bool,
+    /// (kuna `borlandabi`) Select the Borland compiler spec for a Borland-linked PE
+    /// (the catalog-visible mirror of the `KUNA_BORLANDABI` load-time env gate).
+    pub analysis_borlandabi: bool,
     /// (kuna) How much of a raw symbol name's byte content is rewritten at the
     /// mint (`symbolnamechars`); default [`NameChars::Safe`]. A name's bytes
     /// otherwise reach emitted C verbatim, where a `*/`, a newline or a `//`
@@ -2742,6 +2745,7 @@ impl Architecture {
             analysis_ifuncfpret: true, // (kuna) option ifuncfpret, default on (x86-64 IRELATIVE slots only)
             analysis_ppcapu: Default::default(),
             analysis_goabi: false, // (kuna) option goabi; reset_defaults sets the shipped default (auto)
+            analysis_borlandabi: false, // (kuna) option borlandabi; reset_defaults sets the shipped default (auto)
             analysis_symbolnamechars: crate::kuna_symbolnamechars::NameChars::Off,
             analysis_dwarf: false,
             analysis_dwarf_lines: false,
@@ -3128,6 +3132,7 @@ impl Architecture {
             crate::kuna_ppc32picimports::Mode::loaded_with(self.load_options.ppc32picimports)
         }; // (kuna) abi when the loader applied it, else off
         self.analysis_goabi = true; // (kuna) option goabi default auto: a Go image takes the vendored golang cspec
+        self.analysis_borlandabi = true; // (kuna) option borlandabi default auto: a Borland-linked PE takes the borlandcpp cspec
         self.analysis_symbolnamechars = crate::kuna_symbolnamechars::NameChars::Safe; // (kuna) DIV-94: symbol-name sanitizing defaults to `safe` -- the structural set only, a measured no-op on every name a real toolchain emits
         self.analysis_dwarf = true;
         self.analysis_cvftrace = true;
@@ -6730,6 +6735,7 @@ impl Architecture {
             addressbase = extension.input.offset;
         }
         flags |= crate::p4_calls::kuna_stackparamalign::decode(pentry, &space, alignment, size)?;
+        flags |= crate::p4_calls::kuna_pushorder::decode(pentry, &space, alignment, size)?;
         let mut entry = crate::fspec::ParamEntry::seed(
             group, type_, space, addressbase, size, minsize, alignment, flags, normalstack,
             grouped, prev, self.manage(),

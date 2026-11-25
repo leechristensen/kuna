@@ -102,6 +102,7 @@ pub mod kuna_bejoin; // (kuna) a big-endian pair joins its halves in the ABI's o
 pub mod kuna_bejoinpass; // (kuna) a big-endian pair a call hands back to the RETURN untouched is one value
 
 pub(crate) mod kuna_customreturn;
+pub(crate) mod kuna_pushorder;
 pub(crate) mod kuna_stackparamalign;
 pub mod kuna_x87emptyreturn;
 pub(crate) mod kuna_inputstorage;

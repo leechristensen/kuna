@@ -665,6 +665,29 @@ single-slot entry, or any other value, fails the `<pentry>` decode
 (`kuna_stackparamalign.rs (decode)`), which drops the model like any other
 malformed `<pentry>`. Every other cspec keeps the upstream rounding.
 
+Borland's register convention pushes its stack arguments first to last, so the
+first stack argument sits at the highest address of the argument area, the
+reverse of `__stdcall` and `__cdecl`. The kuna `<pentry pushorder="lefttoright">`
+attribute declares this on an aligned stack entry
+(`p4_calls/kuna_pushorder.rs (decode)`); `righttoleft` or no attribute is the
+upstream order, and the attribute on a register entry or with any other value
+fails the decode. Slots keep their upstream numbering, so model scoring
+(`ScoreProtoModel`) and the hole and chain checks of `fillinMap` read the stack
+as they read any other. Only the result is reordered: once
+`ParamListStandard::fillinMap` has marked its trials, the entry's run of trials
+is listed from the highest address down (`kuna_pushorder.rs (order_trials)`),
+which is the order a function's own parameters and each call's arguments are
+built in. A known prototype is assigned with upstream slot numbering and then
+mirrored within the area its stack arguments occupy, so the last argument sits
+next to the return address (`kuna_pushorder.rs (compact)`, called from
+`fspec.rs (ParamListStandard::assign_map_standard)`). `x86borland.cspec` sets
+the attribute on its `__fastcall` default. The same spec gains a
+`<datatype name="float"/><goto_stack/>` rule there, because the convention never
+passes a floating-point argument in EAX, EDX or ECX, and the ST0 and EDX:EAX
+outputs `x86win.cspec` declares: without ST0 a float-returning function's
+result is dead and its whole computation is removed. The other three models of
+the spec gain the ST0 output only.
+
 The bundled AArch64 cspecs (`AARCH64.cspec`, `AARCH64_apple.cspec` and
 `AARCH64_win.cspec`) never split an argument wider than one general register
 between x7 and the stack. AAPCS64 passes such an argument wholly in registers

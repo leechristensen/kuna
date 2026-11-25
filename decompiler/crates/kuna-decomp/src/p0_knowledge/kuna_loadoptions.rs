@@ -59,6 +59,8 @@ pub struct LoadOptions {
     pub kernelcache_boot: KernelcacheBoot,
     /// `goabi`: select the golang compiler spec for a Go image.
     pub goabi: bool,
+    /// `borlandabi`: select the Borland compiler spec for a Borland-linked PE.
+    pub borlandabi: bool,
     /// `symbolnamechars`: how symbol-name characters are sanitized.
     pub symbolnamechars: NameChars,
     /// `libctypes`: the named libc aggregate types.
@@ -105,6 +107,7 @@ impl Default for LoadOptions {
             kernelcache: KernelcacheChoice::default(),
             kernelcache_boot: KernelcacheBoot::default(),
             goabi: true,
+            borlandabi: true,
             symbolnamechars: NameChars::default(),
             libctypes: LibcTypesLayout::Opaque,
             calltargettype: true,
@@ -137,6 +140,7 @@ impl LoadOptions {
             kernelcache: env::kernelcache(),
             kernelcache_boot: env::kernelcache_boot(),
             goabi: env::goabi(),
+            borlandabi: env::borlandabi(),
             symbolnamechars: env::symbolnamechars(),
             libctypes: env::libctypes(),
             calltargettype: env::calltargettype(),
@@ -190,6 +194,7 @@ impl LoadOptions {
                 kuna_kernelcacheboot::set_kernelcache_boot_env(&self.kernelcache_boot)
             }
             "goabi" => kuna_goabi::set_goabi_env(self.goabi),
+            "borlandabi" => kuna_borlandabi::set_borlandabi_env(self.borlandabi),
             "symbolnamechars" => {
                 kuna_symbolnamechars::set_symbolnamechars_env(self.symbolnamechars)
             }
@@ -298,6 +303,7 @@ pub const ENV_VARS: &[&str] = &[
     crate::kuna_kernelcache::KERNELCACHE_ENV,
     crate::kuna_kernelcacheboot::KERNELCACHE_BOOT_ENV,
     crate::kuna_goabi::GOABI_ENV,
+    crate::kuna_borlandabi::BORLANDABI_ENV,
     crate::kuna_symbolnamechars::SYMBOLNAMECHARS_ENV,
     crate::kuna_libctypes::LIBCTYPES_ENV,
     crate::kuna_calltargettype::CALLTARGETTYPE_ENV,
@@ -378,6 +384,10 @@ pub mod env {
 
     pub fn goabi() -> bool {
         env_toggle(crate::kuna_goabi::GOABI_ENV, true)
+    }
+
+    pub fn borlandabi() -> bool {
+        env_toggle(crate::kuna_borlandabi::BORLANDABI_ENV, true)
     }
 
     pub fn symbolnamechars() -> NameChars {

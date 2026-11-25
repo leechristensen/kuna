@@ -1,0 +1,21 @@
+borlandabi_bcc32.exe -- the fixture for the Borland compiler spec (option
+borlandabi; decompiler/crates/kuna-cli/tests/borlandabi_cli.rs).
+
+What it is
+  A console PE32 that Borland C++ 5.02 built from borlandabi_bcc32.c with its
+  default register convention (-pr): mix3, pick5 and scale take their first
+  arguments that fit a register in EAX, EDX and ECX and the rest on the stack,
+  pushed first to last; scale returns a float in ST0. The static runtime
+  (cw32.lib) is linked in. No symbols; the functions are at
+    mix3   0x401108
+    pick5  0x401114
+    scale  0x401130
+    main   0x401140
+
+How it was built (Borland C++ 5.02 under Wine)
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c borlandabi_bcc32.c
+  ilink32 -Tpe -ap -c -x -LC:\BC5\LIB c0x32.obj borlandabi_bcc32.obj, borlandabi_bcc32.exe,, import32.lib cw32.lib
+
+  sha256 7615af1b230b1d9b4e5a02cb61ae9457d531f9d6e57fb17707f92bad58a3c41a
+  (ilink32 stamps the time and leaves uninitialized buffer bytes in a few
+  headers, so a rebuild differs from this file in those bytes only.)

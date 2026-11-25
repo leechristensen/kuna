@@ -753,6 +753,11 @@ enum RichVerdict {
 /// and inspect the `@comp.id` product ids to split clang-cl from MSVC.
 ///
 /// Pure & total: any malformed/absent header yields [`RichVerdict::None`].
+/// Whether a PE carries a valid MSVC `Rich` header.
+pub(crate) fn has_rich_header(bytes: &[u8]) -> bool {
+    !matches!(detect_rich_header(bytes), RichVerdict::None)
+}
+
 fn detect_rich_header(bytes: &[u8]) -> RichVerdict {
     // Need at least the DOS header (e_lfanew at 0x3c) to bound the search window.
     if bytes.len() < 0x40 {

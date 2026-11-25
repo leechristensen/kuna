@@ -175,6 +175,8 @@ pub mod param_entry_flags {
     pub const FIRST_STORAGE: uint4 = 0x800;
     /// (kuna) Slots keep the entry's alignment, not the data type's (`stackalign="false"`).
     pub const IGNORE_TYPE_ALIGN: uint4 = 0x1000;
+    /// (kuna) Stack arguments are pushed first to last on a downward stack (`pushorder="lefttoright"`).
+    pub const LEFT_TO_RIGHT: uint4 = 0x2000;
 }
 
 /// Characterization of how a memory range relates to a [`ParamEntry`] (C++
@@ -297,6 +299,10 @@ impl ParamEntry {
     /// `isReverseStack`).
     pub fn is_reverse_stack(&self) -> bool {
         (self.flags & param_entry_flags::REVERSE_STACK) != 0
+    }
+    /// (kuna) Stack arguments pushed first to last on a downward stack.
+    pub fn is_left_to_right(&self) -> bool {
+        (self.flags & param_entry_flags::LEFT_TO_RIGHT) != 0
     }
     /// Return `true` if this is grouped with other entries (C++ `isGrouped`).
     pub fn is_grouped(&self) -> bool {
@@ -1654,6 +1660,11 @@ impl ParamActive {
         self.trial.sort_unstable_by(|a, b| a.cmp(b, entries));
     }
 
+    /// (kuna) Put the trials of each left-to-right stack entry in source order.
+    pub fn order_left_to_right(&mut self, entries: &[ParamEntry]) {
+        super::kuna_pushorder::order_trials(&mut self.trial, entries);
+    }
+
     /// Sort the trials by fixed position then by [`ParamTrial::cmp`] (C++
     /// `sortFixedPosition`).
     pub fn sort_fixed_position(&mut self, entries: &[ParamEntry]) {
@@ -2903,6 +2914,7 @@ impl ParamListStandard {
                 return Err(unassigned_err(&dt));
             }
         }
+        super::kuna_pushorder::compact(&self.entry, &status, res);
         Ok(())
     }
 
@@ -3575,6 +3587,7 @@ impl ParamListStandard {
                 active.get_trial_mut(i).mark_used();
             }
         }
+        active.order_left_to_right(&self.entry);
         Ok(())
     }
 

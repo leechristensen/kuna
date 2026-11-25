@@ -44,6 +44,8 @@ pub mod kuna_dyldcache;
 // (kuna) golang cspec auto-selection + the .abi0 stack-ABI model binding
 // (load-time, env-bridged).
 pub mod kuna_goabi;
+// (kuna) Borland cspec auto-selection for a Borland-linked PE (load-time, env-bridged).
+pub mod kuna_borlandabi;
 // (kuna) Discriminant-value naming for recovered variant parts (load-time,
 // env-bridged; the first VariantLayout consumer).
 pub mod kuna_gotypes;

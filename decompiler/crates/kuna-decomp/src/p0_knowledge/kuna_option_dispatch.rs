@@ -257,6 +257,13 @@ kuna_options! { self, p1;
         self.analysis_goabi = on;
         Ok(format!("Golang compiler-spec selection turned {}", if on { "auto" } else { "off" }))
     },
+    "borlandabi" => {
+        let on = crate::kuna_borlandabi::parse_borlandabi(p1).map_err(KunaError::parse)?;
+        self.load_options_mut().borlandabi = on;
+        crate::kuna_borlandabi::set_borlandabi_env(on);
+        self.analysis_borlandabi = on;
+        Ok(format!("Borland compiler-spec selection turned {}", if on { "auto" } else { "off" }))
+    },
     "gowritebarrier" => {
         let (mode, msg) = crate::kuna_gowritebarrier::parse_gowritebarrier_mode(p1).map_err(KunaError::parse)?;
         self.go_write_barrier = mode.as_u8();

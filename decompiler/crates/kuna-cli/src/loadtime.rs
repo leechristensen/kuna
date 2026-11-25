@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::process::Command;
 
 use kuna_decomp::{
-    kuna_calltargettype, kuna_dyldcache, kuna_ifuncfpret, kuna_kernelcache, kuna_libctypes, kuna_ppcapu, kuna_goabi, kuna_objcivars, kuna_objcsdk, kuna_sourcelang, kuna_symbolnamechars, kuna_macho_arm64e,
+    kuna_calltargettype, kuna_dyldcache, kuna_ifuncfpret, kuna_kernelcache, kuna_libctypes, kuna_ppcapu, kuna_goabi, kuna_borlandabi, kuna_objcivars, kuna_objcsdk, kuna_sourcelang, kuna_symbolnamechars, kuna_macho_arm64e,
 };
 
 #[derive(Clone, Copy)]
@@ -33,6 +33,7 @@ fn binding(name: &str) -> Option<(&'static str, Encoding)> {
         "kernelcache" => (kuna_kernelcache::KERNELCACHE_ENV, Kernelcache),
         "kernelcache-boot" => (kuna_decomp::kuna_kernelcacheboot::KERNELCACHE_BOOT_ENV, Trimmed),
         "goabi" => (kuna_goabi::GOABI_ENV, DefaultOn),
+        "borlandabi" => (kuna_borlandabi::BORLANDABI_ENV, DefaultOn),
         "symbolnamechars" => (kuna_symbolnamechars::SYMBOLNAMECHARS_ENV, SymbolNameChars),
         "libctypes" => (kuna_libctypes::LIBCTYPES_ENV, LibcTypes),
         "calltargettype" => (kuna_calltargettype::CALLTARGETTYPE_ENV, DefaultOn),
