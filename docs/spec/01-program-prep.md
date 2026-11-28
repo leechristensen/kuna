@@ -7607,6 +7607,37 @@ plausible reading for another. Measured over 150 of those images, 38 inventories
 including `0x140028d1c` in `CrackVM-V2.exe`, which was four bytes into the
 `MOV RAX,[RSP+0x28]` that opens the function the vtable slot names.
 
+(kuna) **A Borland-linked PE32 supplies the guard from its own layout instead**
+(`decompiler/crates/kuna-analysis/src/analyzers/entry/kuna_borlandcode.rs`, option
+`borlandcode`, default on, inert on any image `kuna_borlandpe` does not recognize;
+§1.2 describes the recognizer with the `borlandabi` language id). Such an image has no
+exception directory, so the oracle above abstains, yet it needs relocation evidence
+more than most: Borland C++ compiles without a frame pointer, so a function opens
+with whatever registers it saves and the prologue patterns miss it, and most of a
+C++ program is reached only through vtable slots. Borland's linker keeps an
+executable's relocations and its layout makes two readings safe. A relocated word in
+a non-executable section whose value lands in an executable one is a code pointer —
+a vtable slot, a secondary base's `add eax,-K; jmp` thunk, or a startup record naming
+`WinMain`, `main` or a unit's static constructor — except where its target is a type
+descriptor, the one other thing Borland's code segment holds and data points at:
+the runtime's `tpid` record, recognized by an object size under 16 MiB, a one-byte
+mask and a name offset landing on a printable NUL-terminated class name
+(`kuna_borlandcode.rs (is_type_descriptor)`). Those pointers are committed by the
+`borlandcode` pass and also root the recursive walk in every mode
+(`decompiler/crates/kuna-analysis/src/passes.rs (run_listing_consumers_replaying_observed)`),
+so the `fast` preset, which otherwise walks only from the entry point, reaches
+`WinMain` and everything it calls. Second, Borland places a switch's address table
+in the code segment after the function, and no instruction carries two relocated
+operands four bytes apart, so a run of two or more adjacent relocated words inside
+an executable section is such a table (`kuna_borlandcode.rs (case_labels)`). An
+entry any oracle proposed on one of its targets, that no image-reading oracle
+vouches for and nothing calls, is dropped at the end of the Listing consumers as
+the dispatching function's code. Measured on a 3.5 MB Borland C++ 5.02 application
+against 15,020 function starts its matching source attests: `reliable` recall
+rose from 80.2% to 96.8% and the false starts that are neither import nor
+this-adjusting thunks fell from 2,687 to 1,340; `fast` recall rose from 4.6% to
+76.7%, its run from 0.7 s to 3.8 s.
+
 The object bootstrap paints executable sections as Thumb for THUMB and ARMNT
 machine values, and retains that context through the analysis commit. Per-entry
 mode evidence for a generic ARM header remains a follow-up: the `BeginAddress`

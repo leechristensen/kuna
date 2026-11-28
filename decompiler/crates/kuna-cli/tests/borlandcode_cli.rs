@@ -1,0 +1,42 @@
+//! A Borland-linked PE's relocated code pointers are function entries (option
+//! `borlandcode`): the virtual methods only a vtable reaches are discovered, and
+//! the walk that roots on them finds the program in the `fast` preset too.
+
+use crate::common;
+
+const DISPATCH: u64 = 0x401108;
+const METHODS: [u64; 5] = [0x401328, 0x40133c, 0x40138c, 0x40139c, 0x4013a4];
+
+fn inventory(mode: &str, option: &str) -> Vec<u64> {
+    let image = common::fixture("borlandcode_bcc32.exe");
+    let (stdout, stderr, code) = common::run_kuna(&[
+        "functions", image.as_str(), "--json", "--mode", mode, "--option", "borlandcode", option,
+    ]);
+    assert_eq!(code, 0, "kuna functions failed: {stderr}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).expect("functions JSON");
+    doc["functions"].as_array().unwrap().iter().map(|f| f["address"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn vtable_only_methods_are_functions() {
+    for mode in ["reliable", "fast"] {
+        let on = inventory(mode, "on");
+        for method in METHODS {
+            assert!(on.contains(&method), "{mode}: {method:#x} missing");
+        }
+        let off = inventory(mode, "off");
+        assert!(METHODS.iter().all(|m| !off.contains(m)), "{mode} off found a vtable-only method");
+    }
+}
+
+#[test]
+fn the_fast_walk_roots_on_the_startup_records() {
+    assert!(inventory("fast", "on").contains(&DISPATCH));
+    assert!(!inventory("fast", "off").contains(&DISPATCH));
+}
+
+#[test]
+fn no_entry_inside_the_switch() {
+    let on = inventory("reliable", "on");
+    assert!(!on.iter().any(|&a| a > DISPATCH && a < 0x40118c), "{on:x?}");
+}

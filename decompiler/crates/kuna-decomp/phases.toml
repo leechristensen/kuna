@@ -4358,6 +4358,25 @@ inspiration = "unlace crates/unlace-loader/src/compact_unwind.rs (the __unwind_i
 change_kind = "analysis-enablement"
 tier = "analysis"
 symptoms = "a stripped mach-o yields almost no functions although __text is large|an ios app function list is only __mh_execute_header, main, exports and import stubs|LC_FUNCTION_STARTS absent and the arm64 gap walk cannot reach the body|functions the unwinder describes in __unwind_info missing from the inventory"
+
+[[settable]]
+option = "borlandcode"
+values = "on|off"
+default = "on"
+destructive = false
+phase = "P1"
+subphase = "code-data-partition"
+strength = "HARD"
+rewind = "P1"
+issue = "kuna-borlandcode"
+summary = "32-bit x86 PE built by Borland's linker (the image `borlandabi` recognizes): read function starts and switch labels off the base-relocation table. Borland C++ compiles without a frame pointer, so its functions open with whatever registers they save and the prologue patterns miss them, and a C++ program is mostly reached through vtable slots, which the call graph never follows; the image has no exception table, so the PE relocated-pointer oracle abstains. With the option on, a relocated word in a non-executable section whose value lands in an executable one is a function entry (a vtable slot, a secondary base's `add eax,-K; jmp` thunk, the startup records naming WinMain, main and the static constructors) unless its target has the header of the runtime's type descriptor (`tpid`: an object size under 16 MiB, a one-byte mask, then the offset of a printable NUL-terminated class name). Those entries also root the recursive walk in every mode, `fast` included. A run of two or more adjacent relocated words inside an executable section is a switch address table, which Borland places after the function: an entry any oracle proposed on one of its targets that no image-reading oracle vouches for and nothing calls is dropped as the dispatching function's code. Measured on a 3.5 MB Borland C++ 5.02 application with 15,020 source-attested function starts: `reliable` recall 80.2% -> 96.8% with real false starts 2,687 -> 1,340; `fast` recall 4.6% -> 76.7% (0.7 s -> 3.8 s). Inert on every other image."
+use_when = "On by default: a Borland C++ or C++Builder binary gets its vtable-only functions and its WinMain subtree, and loses the entries the prologue patterns plant on switch cases. Flip off to see discovery without the relocation evidence (comparing with another tool, or an image whose relocations were tampered with). Images other linkers built are byte-identical either way."
+example = "--option borlandcode off"
+source_decompiler = "kuna"
+inspiration = "Ghidra's AddressTableAnalyzer and the Borland arms of PeLoader.CompilerOpinion; Borland's own layout of vtables, type descriptors and switch tables"
+change_kind = "analysis-enablement"
+tier = "analysis"
+symptoms = "a borland binary's function list misses most class methods although their vtables are in .data|fast mode on a borland exe finds only the startup code and the import thunks|sub_ entries in the middle of a borland switch-heavy function, one per case|winmain and everything it calls missing from a stripped borland executable"
 [[settable]]
 option = "addrtakenentry"
 values = "on|off"

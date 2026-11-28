@@ -1564,6 +1564,10 @@ pub struct Architecture {
     /// starts the linker recorded in `__TEXT,__unwind_info`, which matter only on
     /// an image whose `LC_FUNCTION_STARTS` was stripped).
     pub analysis_unwindstarts: bool,
+    /// (kuna) Borland-linked PE32: commit the relocated code pointers as entries,
+    /// root the walk with them, and drop entries on relocated switch labels
+    /// (`borlandcode`); default on (inert elsewhere).
+    pub analysis_borlandcode: bool,
     /// Bounded i386 switch successors in the discovery Listing; default off.
     pub analysis_x86listingswitch: bool,
     /// (kuna) Make code whose address the program takes, and that no flow
@@ -2733,6 +2737,7 @@ impl Architecture {
             analysis_entry_disc: false,
             analysis_eh_frame_full: false,
             analysis_unwindstarts: false,
+            analysis_borlandcode: false,
             analysis_funcstart_patterns: false,
             analysis_armframes: true,
             analysis_armframes_full: false,
@@ -3116,6 +3121,7 @@ impl Architecture {
         // (kuna) Mach-O `__unwind_info` function-start discovery — default-OFF
         // (opt-in, output-changing: adds the unwind-recorded function starts).
         self.analysis_unwindstarts = true; // Mach-O __unwind_info function starts (Mach-O-only pass)
+        self.analysis_borlandcode = true; // (kuna) Borland-linked PE32 relocated code pointers and case labels
         // (kuna) DIV-61 `.eh_frame` FDE-interior entry suppression — default-ON.
         // (kuna) `.pdata` RUNTIME_FUNCTION-interior entry suppression — default-ON.
         // (kuna) PDB-procedure-interior entry suppression — default-ON.

@@ -98,6 +98,7 @@ pub mod kuna_cortexmvectors;
 pub mod kuna_coldentry;
 pub mod kuna_fdeinterior;
 pub mod kuna_pdatainterior;
+pub mod kuna_borlandcode;
 pub mod kuna_pereloccode;
 mod macho_entry;
 pub mod patterns;

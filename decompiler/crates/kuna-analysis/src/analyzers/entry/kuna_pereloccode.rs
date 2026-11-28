@@ -133,6 +133,17 @@ fn relocated_words<Pe: ImageNtHeaders>(
     ptr: usize,
     mut f: impl FnMut(u64),
 ) {
+    relocated_sites(pe, bytes, ptr, |_, value| f(value));
+}
+
+/// Call `f` with the RVA and the nonzero value of every base-relocated word of
+/// width `ptr`.
+pub(super) fn relocated_sites<Pe: ImageNtHeaders>(
+    pe: &PeFile<Pe>,
+    bytes: &[u8],
+    ptr: usize,
+    mut f: impl FnMut(u64, u64),
+) {
     let sections = pe.section_table();
     let blocks = match pe.data_directories().relocation_blocks(bytes, &sections) {
         Ok(Some(b)) => b,
@@ -153,7 +164,7 @@ fn relocated_words<Pe: ImageNtHeaders>(
                 None => continue,
             };
             match read_word(slot, width) {
-                Some(v) if v != 0 => f(v),
+                Some(v) if v != 0 => f(u64::from(rel.virtual_address), v),
                 _ => continue,
             }
         }

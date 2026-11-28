@@ -566,6 +566,10 @@ Three tiers:
 | an ios app function list is only __mh_execute_header, main, exports and import stubs | [`unwindstarts`](#unwindstarts----on--off-default-on) |
 | LC_FUNCTION_STARTS absent and the arm64 gap walk cannot reach the body | [`unwindstarts`](#unwindstarts----on--off-default-on) |
 | functions the unwinder describes in __unwind_info missing from the inventory | [`unwindstarts`](#unwindstarts----on--off-default-on) |
+| a borland binary's function list misses most class methods although their vtables are in .data | [`borlandcode`](#borlandcode----on--off-default-on) |
+| fast mode on a borland exe finds only the startup code and the import thunks | [`borlandcode`](#borlandcode----on--off-default-on) |
+| sub_ entries in the middle of a borland switch-heavy function, one per case | [`borlandcode`](#borlandcode----on--off-default-on) |
+| winmain and everything it calls missing from a stripped borland executable | [`borlandcode`](#borlandcode----on--off-default-on) |
 | a function called only through a pointer is missing from kuna functions | [`addrtakenentry`](#addrtakenentry----on--off-default-on) |
 | kuna xrefs reports a data reference to an address kuna functions does not list | [`addrtakenentry`](#addrtakenentry----on--off-default-on) |
 | a registration stub's size covers the handler after it | [`addrtakenentry`](#addrtakenentry----on--off-default-on) |
@@ -2107,6 +2111,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On by default: a Mach-O whose LC_FUNCTION_STARTS was stripped (a common App-Store app) gets its function inventory back from __unwind_info -- the tell-tale without it is an inventory of a few named entries and many __stubs/__got slots over a large __text that holds real code. Inert on every non-Mach-O image and on any Mach-O that still carries LC_FUNCTION_STARTS, where the unwind starts are already a subset of what is discovered. Flip off to keep only the LC_FUNCTION_STARTS, LC_MAIN, export and __mod_init_func starts.
 - **Where / provenance:** P1/code-data-partition · kuna · analysis-enablement · kuna-analysis-unwindstarts
 - **Example:** `--option unwindstarts on`
+
+### `borlandcode` -- on | off, default `on`
+
+- **Symptoms:** a borland binary's function list misses most class methods although their vtables are in .data; fast mode on a borland exe finds only the startup code and the import thunks; sub_ entries in the middle of a borland switch-heavy function, one per case; winmain and everything it calls missing from a stripped borland executable.
+- **What it does:** 32-bit x86 PE built by Borland's linker (the image `borlandabi` recognizes): read function starts and switch labels off the base-relocation table. Borland C++ compiles without a frame pointer, so its functions open with whatever registers they save and the prologue patterns miss them, and a C++ program is mostly reached through vtable slots, which the call graph never follows; the image has no exception table, so the PE relocated-pointer oracle abstains. With the option on, a relocated word in a non-executable section whose value lands in an executable one is a function entry (a vtable slot, a secondary base's `add eax,-K; jmp` thunk, the startup records naming WinMain, main and the static constructors) unless its target has the header of the runtime's type descriptor (`tpid`: an object size under 16 MiB, a one-byte mask, then the offset of a printable NUL-terminated class name). Those entries also root the recursive walk in every mode, `fast` included. A run of two or more adjacent relocated words inside an executable section is a switch address table, which Borland places after the function: an entry any oracle proposed on one of its targets that no image-reading oracle vouches for and nothing calls is dropped as the dispatching function's code. Measured on a 3.5 MB Borland C++ 5.02 application with 15,020 source-attested function starts: `reliable` recall 80.2% -> 96.8% with real false starts 2,687 -> 1,340; `fast` recall 4.6% -> 76.7% (0.7 s -> 3.8 s). Inert on every other image.
+- **When to flip:** On by default: a Borland C++ or C++Builder binary gets its vtable-only functions and its WinMain subtree, and loses the entries the prologue patterns plant on switch cases. Flip off to see discovery without the relocation evidence (comparing with another tool, or an image whose relocations were tampered with). Images other linkers built are byte-identical either way.
+- **Where / provenance:** P1/code-data-partition · kuna · analysis-enablement · kuna-borlandcode
+- **Example:** `--option borlandcode off`
 
 ### `addrtakenentry` -- on | off, default `on`
 

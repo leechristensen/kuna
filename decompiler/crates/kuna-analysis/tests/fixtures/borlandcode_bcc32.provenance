@@ -1,0 +1,27 @@
+borlandcode_bcc32.exe -- the fixture for Borland relocated code-pointer and
+switch-label discovery (option borlandcode;
+decompiler/crates/kuna-cli/tests/borlandcode_cli.rs and the unit tests of
+decompiler/crates/kuna-analysis/src/analyzers/entry/kuna_borlandcode.rs).
+
+What it is
+  A console PE32 that Borland C++ 5.02 built from borlandcode_bcc32.cpp with
+  -pr. The virtual methods are reached only through their vtables in .data,
+  Square has a second base (Named), and dispatch() switches through an address
+  table placed in .text after it. The static runtime (cw32.lib) is linked in.
+  No symbols; from the linker's map:
+    dispatch       0x401108   (case labels 0x40111a .. 0x40117d)
+    make           0x40118c
+    main           0x401204
+    Tri::area      0x401328
+    Tri::sides     0x40133c
+    Square::area   0x40138c
+    Square::sides  0x40139c
+    Square::name   0x4013a4
+
+How it was built (Borland C++ 5.02 under Wine)
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c borlandcode_bcc32.cpp
+  ilink32 -Tpe -ap -c -m -LC:\BC5\LIB c0x32.obj borlandcode_bcc32.obj, borlandcode_bcc32.exe, borlandcode_bcc32.map, import32.lib cw32.lib
+
+  sha256 d4fd0eda445b4c3e5d5262247a50e6e3fa730be7af2dd2b344acadf34d5edc64
+  (ilink32 stamps the time and leaves uninitialized buffer bytes in a few
+  headers, so a rebuild differs from this file in those bytes only.)

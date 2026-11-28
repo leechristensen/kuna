@@ -147,6 +147,10 @@ pub fn passes_for(compiler: Compiler, format: object::BinaryFormat) -> Vec<Box<d
         // byte-identical and an image carrying `LC_FUNCTION_STARTS` gains nothing
         // (unwind starts are a strict subset there). After EntryDiscoveryPass.
         Box::new(crate::entry::kuna_unwindinfo::UnwindInfoStartsPass),
+        // (kuna `borlandcode`) The code pointers a Borland-linked PE32's relocation
+        // table names (vtable slots, thunks, startup records). Committed under
+        // `--option borlandcode` via `engine.rs::analysis_pass_enabled`.
+        Box::new(crate::entry::kuna_borlandcode::BorlandCodePass),
         // (kuna `entrymainproto`) S1 PE CRT entry-function prototype recovery: the
         // function `__scrt_common_main_seh` calls immediately after the named
         // argc/argv/envp CRT accessors gets the prototype that call site
@@ -858,6 +862,14 @@ pub fn run_listing_consumers_replaying_observed(
         return Vec::new();
     }
     let mut seeds = listing_seeds_for_language(&file, bytes, Some(arch.get_description()));
+    // (kuna `borlandcode`) A Borland-linked PE32's relocated code pointers root the
+    // walk in every mode: `WinMain` and the vtable slots are reached only through
+    // them.
+    if arch.analysis_borlandcode {
+        seeds.extend(crate::entry::kuna_borlandcode::code_pointers(bytes));
+        seeds.sort_unstable();
+        seeds.dedup();
+    }
     let mut vouched: std::collections::BTreeSet<u64> = seeds.iter().copied().collect();
     vouched.extend(cold_entries.iter().copied());
     // (kuna) The fast inventory walk leaves out the functions a Go pclntab
@@ -1500,6 +1512,29 @@ pub fn run_listing_consumers_replaying_observed(
                 fe_out.interior_entries = verdict.interior.into_keys().collect();
                 fe_out.entries = verdict.entries.into_iter().collect();
                 out.push(("falseentry", fe_out));
+            }
+        }
+    }
+    // (kuna) On a Borland-linked PE32 the relocation table names the switch case
+    // labels directly: an entry any oracle proposed on one, that no image-reading
+    // oracle vouches for and nothing calls, is the dispatching function's code.
+    if arch.analysis_listing && arch.analysis_borlandcode {
+        let labels = crate::entry::kuna_borlandcode::case_labels(bytes);
+        if !labels.is_empty() {
+            let proposed = committed_entries
+                .iter()
+                .chain(listing.functions().map(|(vma, _)| vma))
+                .chain(out.iter().flat_map(|(_, o)| o.entries.iter()));
+            let mut cases: std::collections::BTreeSet<u64> = proposed
+                .copied()
+                .filter(|e| labels.contains(e) && !vouched.contains(e))
+                .filter(|&e| !listing.function_at(e).is_some_and(|f| f.from_symbol))
+                .filter(|&e| !listing.refs_to(e).iter().any(|r| r.kind == crate::listing::RefKind::Call))
+                .collect();
+            if !cases.is_empty() {
+                let mut bl_out = AnalysisOutput::default();
+                bl_out.case_entries = std::mem::take(&mut cases).into_iter().collect();
+                out.push(("borlandcases", bl_out));
             }
         }
     }
