@@ -1789,6 +1789,7 @@ pub fn park_recovered(
         return Err(Decline::Declared);
     }
     let (mut pieces, mut storage) = recovered_pieces(proto, name)?;
+    bind_resolved_model(arch, entry, proto);
     if mode.states_types_only() {
         let arity_sound = arch.pass_through && arity_claim_sound(arch, entry, &pieces, &storage);
         let output = if arch.pass_through { recovered_output(proto, data) } else { None };
@@ -1833,6 +1834,28 @@ pub fn park_recovered(
     pieces.output_storage = crate::kuna_vfpvariadic::parked_output(data.get_arch(), &pieces);
     arch.set_function_prototype_pieces_at(entry, pieces.clone());
     Ok(Recovered { pieces, trimmed })
+}
+
+/// Under the Borland register convention, a callee resolved to the spec's
+/// `__stdcall` keeps that model for every call decompiled after it (the model-only
+/// binding a `ModelFact` makes): its callers recover their arguments under it,
+/// where the `__fastcall` default reads EAX, EDX and ECX the caller never set and
+/// drops the pushed arguments (every runtime `memcpy`, `new` and `__DynamicCast`
+/// call). A binding already made stands. Other specs are untouched.
+fn bind_resolved_model(arch: &mut Architecture, entry: &Address, proto: &FuncProto) {
+    if !crate::kuna_borlandabi::is_borland_language(&arch.archid) || !proto.has_model() {
+        return;
+    }
+    let model = proto.model();
+    if model.is_merged() || arch.default_fp().is_some_and(|d| Rc::ptr_eq(d, model)) {
+        return;
+    }
+    let Some(space) = entry.get_space() else { return };
+    if arch.get_model(model.get_name()).is_some_and(|m| Rc::ptr_eq(m, model)) {
+        Rc::make_mut(&mut arch.loader_proto_models)
+            .entry((space.get_index(), entry.get_offset()))
+            .or_insert_with(|| Rc::clone(model));
+    }
 }
 
 /// (kuna `callbacktype`) Does the body of `entry` read the argument register

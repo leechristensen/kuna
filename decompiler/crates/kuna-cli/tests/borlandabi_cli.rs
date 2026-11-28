@@ -56,3 +56,20 @@ fn windows_api_imports_keep_their_stdcall_arguments() {
     assert!(out.contains("MessageBoxA(a0,a1,"), "{out}");
     assert!(out.contains("SetWindowTextA(a0,"), "{out}");
 }
+
+#[test]
+fn a_whole_run_passes_stack_arguments_to_runtime_callees() {
+    let image = common::fixture("borlandcode_bcc32.exe");
+    let (stdout, stderr, code) = common::run_kuna(&["decompile-all", image.as_str(), "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).expect("decompile-all JSON");
+    let main = doc["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["address"].as_u64() == Some(0x401204))
+        .and_then(|f| f["code"].as_str())
+        .expect("main decompiled");
+    assert!(main.contains("sub_4042a0(v1,v2,Shape_typeinfo,Named_typeinfo,0)"), "{main}");
+    assert!(main.contains("sub_404924(s_40b0f8,"), "{main}");
+}

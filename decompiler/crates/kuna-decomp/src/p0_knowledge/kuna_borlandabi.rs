@@ -29,6 +29,11 @@ pub fn set_borlandabi_env(on: bool) {
     std::env::set_var(BORLANDABI_ENV, if on { "auto" } else { "off" });
 }
 
+/// Whether `archid` is a language composed with the Borland compiler spec.
+pub fn is_borland_language(archid: &str) -> bool {
+    archid.ends_with(":borlandcpp")
+}
+
 /// Parse an `option borlandabi` value (`auto`/on-tokens enable, off-tokens disable).
 pub fn parse_borlandabi(value: &str) -> Result<bool, String> {
     match value.trim().to_ascii_lowercase().as_str() {

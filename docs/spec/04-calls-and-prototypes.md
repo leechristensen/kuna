@@ -6443,6 +6443,20 @@ recovery found is recorded for the callers still ahead of it
 buffered and emitted in address order, so the ORDER of the run changes and the
 order of the output does not.
 
+(kuna) Under the Borland compiler spec (`borlandabi`) a completed callee whose own
+evaluation resolved the merged `__stdcall/__fastcall` model to `__stdcall` also
+binds that model to its entry, in the model-only table a `ModelFact` fills
+(`kuna_protoorder.rs (bind_resolved_model)`), unless the analysis tier already
+bound one. Every caller decompiled after it then recovers the call's arguments
+under `__stdcall`. Without the binding a call was evaluated under the
+`__fastcall` default: the caller sets none of EAX, EDX and ECX before calling a
+stack-argument routine, the three unused registers ahead of the stack are a hole
+longer than the chain `fillinMap` tolerates, and every pushed argument was
+dropped, so each runtime `memcpy`, `strlen`, `operator new` and
+`__DynamicCast` rendered with no arguments. On a 3.5 MB Borland C++ 5.02
+application the empty calls to those runtime helpers fell from 1,850 to 49, and
+empty calls to any unnamed function from 12,823 to 4,201. Other specs bind nothing.
+
 Ordering is Tarjan's strongly-connected components over the direct-call edges,
 whose output order is already reverse-topological. A component with more than one
 member — and a function that calls itself — is recursion, where "callees first"
