@@ -1,6 +1,8 @@
 //! A Borland-linked PE's relocated code pointers are function entries (option
 //! `borlandcode`): the virtual methods only a vtable reaches are discovered, and
-//! the walk that roots on them finds the program in the `fast` preset too.
+//! the walk that roots on them finds the program in the `fast` preset too. The
+//! class names `borlandrtti` reads would also make the methods entries, so it is
+//! off here.
 
 use crate::common;
 
@@ -11,6 +13,7 @@ fn inventory(mode: &str, option: &str) -> Vec<u64> {
     let image = common::fixture("borlandcode_bcc32.exe");
     let (stdout, stderr, code) = common::run_kuna(&[
         "functions", image.as_str(), "--json", "--mode", mode, "--option", "borlandcode", option,
+        "--option", "borlandrtti", "off",
     ]);
     assert_eq!(code, 0, "kuna functions failed: {stderr}");
     let doc: serde_json::Value = serde_json::from_str(&stdout).expect("functions JSON");

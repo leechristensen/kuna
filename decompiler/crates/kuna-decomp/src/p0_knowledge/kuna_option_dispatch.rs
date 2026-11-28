@@ -837,6 +837,9 @@ kuna_options! { self, p1;
     "borlandcode" => {
         on_off!(analysis_borlandcode, "Borland relocated code-pointer discovery")
     },
+    "borlandrtti" => {
+        on_off!(analysis_borlandrtti, "Borland type-descriptor class recovery")
+    },
     "funcstart_patterns" => {
         on_off!(analysis_funcstart_patterns, "Full byte-pattern function-start pass")
     },

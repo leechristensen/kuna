@@ -3626,6 +3626,7 @@ fn analysis_pass_enabled(arch: &Architecture, pass_id: &str) -> bool {
         // carrying `LC_FUNCTION_STARTS` gains nothing (the starts are a subset).
         "unwindstarts" => arch.analysis_unwindstarts,
         "borlandcode" => arch.analysis_borlandcode,
+        "borlandrtti" => arch.analysis_borlandrtti,
         // (kuna) PE CRT entry-function prototype recovery — a standalone stashed pass
         // whose one prototype is computed at LOAD but COMMITTED only when this gate
         // is on. Default-ON; off renders the `void(void)` form exactly.

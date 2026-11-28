@@ -658,6 +658,10 @@ Three tiers:
 | gcc/clang c++ class names missing and vtables left as unnamed DAT_ data | [`itaniumrtti`](#itaniumrtti----on--off-default-on) |
 | no Class::vtable or typeinfo labels in a stripped elf or mach-o with polymorphic classes | [`itaniumrtti`](#itaniumrtti----on--off-default-on) |
 | virtual dispatch slot resolves to sub_<addr> with no class | [`itaniumrtti`](#itaniumrtti----on--off-default-on) |
+| a borland c++ binary shows only sub_ names for methods that are reached through vtables | [`borlandrtti`](#borlandrtti----on--off-default-on) |
+| class names visible as strings in .text but no function carries them | [`borlandrtti`](#borlandrtti----on--off-default-on) |
+| a borland destructor or virtual method has no class in its name | [`borlandrtti`](#borlandrtti----on--off-default-on) |
+| the vtable a borland constructor stores renders as a bare dat_ constant | [`borlandrtti`](#borlandrtti----on--off-default-on) |
 | function reachable only through a rodata function-pointer table never discovered | [`aif`](#aif----off--on--strict--precise-default-off) |
 | undefined gap between functions that clearly holds code | [`aif`](#aif----off--on--strict--precise-default-off) |
 | call *reg targets missing from the function list | [`aif`](#aif----off--on--strict--precise-default-off) |
@@ -2311,6 +2315,14 @@ Program-prep enablement: what is discovered, decoded, and named before any funct
 - **When to flip:** On by default: a GCC/Clang-built C++ ELF or Mach-O carrying polymorphic classes -- especially a STRIPPED one, where the relocation anchor is the only surviving type information -- gets its class names, inheritance graph and vtables recovered (an unnamed DAT_* vtable slot becomes `Shape::vfunc_2`, the raw .data.rel.ro bytes become `Shape::typeinfo` / `Shape::vtable`, and with the Listing a constructor call `sub_14ea(v3,2,5)` becomes `shapes::Circle::Circle(v3,2,5)`). Inert on a PE image, on a binary built -fno-rtti (google/leveldb is such a build: 18 _ZTV symbols, zero _ZTI/_ZTS, zero __cxxabiv1 relocations), and on plain C. Flip off to keep the vtable data unnamed.
 - **Where / provenance:** P1/external-refinement · kuna · analysis-enablement · kuna-analysis-itaniumrtti
 - **Example:** `option itaniumrtti on`
+
+### `borlandrtti` -- on | off, default `on`
+
+- **Symptoms:** a borland c++ binary shows only sub_ names for methods that are reached through vtables; class names visible as strings in .text but no function carries them; a borland destructor or virtual method has no class in its name; the vtable a borland constructor stores renders as a bare dat_ constant.
+- **What it does:** 32-bit x86 PE built by Borland's linker (the image `borlandabi` recognizes): recover classes from the type descriptors Borland C++ emits for run-time type information. The runtime's `tpid` record sits in the code segment, survives stripping, and holds the class's size, its name inline as source spells it (`Store::Inventory`, `Vector<Route::Stop>`), its direct bases with their subobject offsets, and its destructor. Descriptors are found from the words the base-relocation table lists and from the base lists of those found. A class's vtable is the `[tpid*, 0, 0]` prefix in data followed by its relocated code pointers; a second base's table follows as `[subobject offset, distance back to the first slot]` and its `add eax,-K; jmp` thunks. Emits Data symbols `<C>_typeinfo`, `<C>_vtable`, `<C>_vptr` (the value a constructor stores) and `<C>_vtable_for_<Base>`/`<C>_vptr_for_<Base>`; a Function symbol `<C>::~<C>` at each destructor and `<C>::vfunc_<i>` (`<C>::vfunc_for_<Base>_<i>`) per slot, crediting a slot to the most basic class whose table holds it and naming none when the claimants share no lineage (the pure-virtual stub); and every descriptor and vtable as read-only data. With `borlandcode` on, an entry an oracle proposed inside a descriptor's bytes that nothing vouches for or calls is dropped. Measured on a 3.5 MB Borland C++ 5.02 application against its source's mangled names: 4,649 virtual methods credited to their class (9 to a subclass, where the defining class has no descriptor), 1,196 destructors named (2 wrong), 1,047 thunks; false starts between functions in `reliable` 735 -> 353. Inert on every other image.
+- **When to flip:** On by default: a Borland C++ binary's classes, vtables, virtual methods and destructors are named instead of sub_ and DAT_. Flip off to compare against the unnamed inventory, or when a name looks wrong and you want the raw addresses. Images other linkers built are byte-identical either way.
+- **Where / provenance:** P1/code-data-partition · kuna · analysis-enablement · kuna-borlandrtti
+- **Example:** `--option borlandrtti off`
 
 ### `aif` -- off | on | strict | precise, default `off`
 

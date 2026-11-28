@@ -138,7 +138,7 @@ fn relocated_words<Pe: ImageNtHeaders>(
 
 /// Call `f` with the RVA and the nonzero value of every base-relocated word of
 /// width `ptr`.
-pub(super) fn relocated_sites<Pe: ImageNtHeaders>(
+pub(crate) fn relocated_sites<Pe: ImageNtHeaders>(
     pe: &PeFile<Pe>,
     bytes: &[u8],
     ptr: usize,

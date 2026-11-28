@@ -1568,6 +1568,9 @@ pub struct Architecture {
     /// root the walk with them, and drop entries on relocated switch labels
     /// (`borlandcode`); default on (inert elsewhere).
     pub analysis_borlandcode: bool,
+    /// (kuna) Borland-linked PE32: name classes, vtables, virtual methods and
+    /// destructors from the type descriptors (`borlandrtti`); default on.
+    pub analysis_borlandrtti: bool,
     /// Bounded i386 switch successors in the discovery Listing; default off.
     pub analysis_x86listingswitch: bool,
     /// (kuna) Make code whose address the program takes, and that no flow
@@ -2738,6 +2741,7 @@ impl Architecture {
             analysis_eh_frame_full: false,
             analysis_unwindstarts: false,
             analysis_borlandcode: false,
+            analysis_borlandrtti: false,
             analysis_funcstart_patterns: false,
             analysis_armframes: true,
             analysis_armframes_full: false,
@@ -3122,6 +3126,7 @@ impl Architecture {
         // (opt-in, output-changing: adds the unwind-recorded function starts).
         self.analysis_unwindstarts = true; // Mach-O __unwind_info function starts (Mach-O-only pass)
         self.analysis_borlandcode = true; // (kuna) Borland-linked PE32 relocated code pointers and case labels
+        self.analysis_borlandrtti = true; // (kuna) Borland-linked PE32 class names from type descriptors
         // (kuna) DIV-61 `.eh_frame` FDE-interior entry suppression — default-ON.
         // (kuna) `.pdata` RUNTIME_FUNCTION-interior entry suppression — default-ON.
         // (kuna) PDB-procedure-interior entry suppression — default-ON.

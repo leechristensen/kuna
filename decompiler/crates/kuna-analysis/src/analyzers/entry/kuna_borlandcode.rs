@@ -45,6 +45,57 @@ impl AnalysisPass for BorlandCodePass {
     }
 }
 
+/// A Borland-linked PE32 as the readers here see it: every section's bytes and
+/// whether it is executable, and every relocated word by the address it sits at.
+pub(crate) struct BorlandImage<'a> {
+    pub sections: Vec<(u64, u64, &'a [u8], bool)>,
+    pub relocated: BTreeMap<u64, u64>,
+}
+
+impl<'a> BorlandImage<'a> {
+    /// `None` unless `bytes` is a PE32 Borland's linker built.
+    pub(crate) fn read(bytes: &'a [u8]) -> Option<Self> {
+        if !crate::loader::kuna_borlandpe::is_borland_pe(bytes) {
+            return None;
+        }
+        let pe = PeFile32::parse(bytes).ok()?;
+        let base = pe.relative_address_base();
+        let sections = pe
+            .sections()
+            .filter_map(|s| Some((s.address(), s.address() + s.size(), s.data().ok()?, s.kind() == object::SectionKind::Text)))
+            .collect();
+        let mut relocated = BTreeMap::new();
+        relocated_sites(&pe, bytes, 4, |site, value| {
+            relocated.insert(base.wrapping_add(site), value);
+        });
+        Some(BorlandImage { sections, relocated })
+    }
+
+    /// The section holding `va`, as `(start, bytes, executable)`.
+    pub(crate) fn section(&self, va: u64) -> Option<(u64, &'a [u8], bool)> {
+        self.sections.iter().find(|s| va >= s.0 && va < s.1).map(|s| (s.0, s.2, s.3))
+    }
+
+    pub(crate) fn is_code(&self, va: u64) -> bool {
+        self.section(va).is_some_and(|s| s.2)
+    }
+
+    /// The bytes from `va` to the end of its section.
+    pub(crate) fn bytes_at(&self, va: u64) -> Option<&'a [u8]> {
+        let (lo, data, _) = self.section(va)?;
+        data.get((va - lo) as usize..)
+    }
+
+    pub(crate) fn word(&self, va: u64) -> Option<u32> {
+        self.bytes_at(va)?.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    /// Whether a type descriptor starts at `va`.
+    pub(crate) fn is_type_descriptor(&self, va: u64) -> bool {
+        self.section(va).is_some_and(|(lo, data, code)| code && is_type_descriptor(data, (va - lo) as usize))
+    }
+}
+
 /// The executable sections of a PE32, as `[start, end)` with their bytes.
 fn exec_sections<'a>(pe: &PeFile32<'a>) -> Vec<(u64, u64, &'a [u8])> {
     pe.sections()

@@ -56,13 +56,13 @@ fn surface_count_is_101() {
 }
 
 #[test]
-fn settable_count_is_246() {
-    assert_eq!(kuna_num_settables(), 246);
-    assert_eq!(SETTABLE_TABLE.len(), 246);
+fn settable_count_is_247() {
+    assert_eq!(kuna_num_settables(), 247);
+    assert_eq!(SETTABLE_TABLE.len(), 247);
 }
 
 #[test]
-fn tier_counts_are_50_core_131_transform_65_analysis() {
+fn tier_counts_are_50_core_131_transform_66_analysis() {
     let mut core = 0;
     let mut transform = 0;
     let mut analysis = 0;
@@ -74,7 +74,7 @@ fn tier_counts_are_50_core_131_transform_65_analysis() {
             other => panic!("invalid tier {other:?} on {}", s.option),
         }
     }
-    assert_eq!((core, transform, analysis), (50, 131, 65));
+    assert_eq!((core, transform, analysis), (50, 131, 66));
 }
 
 #[test]
@@ -344,6 +344,8 @@ fn option_values_live_value_present_for_78() {
         // (kuna) Borland relocated code-pointer discovery — an analysis-pass gate
         // read console-side, same as `unwindstarts`.
         "borlandcode",
+        // (kuna) Borland type-descriptor class recovery, likewise.
+        "borlandrtti",
         // (kuna) The full byte-pattern function-start pass — an analysis-pass gate
         // with no codegen live reader (read console-side via kuna_live_value), same
         // as the gates around it. Default-off.
@@ -1173,7 +1175,8 @@ fn emit_catalog_json_static_form_brackets_and_commas() {
     // +1 for `boolbranch`; its P3 row sits after `bytestorewidth`.
     // +1 for `borlandabi`; its P1 row sits after `goabi`.
     // +1 for `borlandcode`; its P1 row sits after `unwindstarts`.
-    assert_eq!(json.matches("},\n").count(), 245);
+    // +1 for `borlandrtti`; its P1 row sits after `itaniumrtti`.
+    assert_eq!(json.matches("},\n").count(), 246);
     // +1 for `calleefilledarg`; its P4 row sits after `stackaddrargtrial`.
 }
 

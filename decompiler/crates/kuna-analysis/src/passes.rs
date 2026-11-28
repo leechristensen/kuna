@@ -508,6 +508,9 @@ pub fn passes_for(compiler: Compiler, format: object::BinaryFormat) -> Vec<Box<d
     // and bound to the real-PE path (the XML datatest oracle is untouched).
     if format == object::BinaryFormat::Pe {
         passes.push(Box::new(crate::rtti::RttiPass));
+        // (kuna `borlandrtti`) Borland type descriptors and vtables; inert unless
+        // the image is a Borland-linked PE32.
+        passes.push(Box::new(crate::rtti::kuna_borlandrtti::BorlandRttiPass));
     }
 
 
@@ -1518,16 +1521,21 @@ pub fn run_listing_consumers_replaying_observed(
     // (kuna) On a Borland-linked PE32 the relocation table names the switch case
     // labels directly: an entry any oracle proposed on one, that no image-reading
     // oracle vouches for and nothing calls, is the dispatching function's code.
+    // A type descriptor's bytes, which the parse bounds exactly, hold no entry either.
     if arch.analysis_listing && arch.analysis_borlandcode {
         let labels = crate::entry::kuna_borlandcode::case_labels(bytes);
-        if !labels.is_empty() {
+        let records: std::collections::BTreeMap<u64, u64> = crate::entry::kuna_borlandcode::BorlandImage::read(bytes)
+            .map(|img| crate::rtti::kuna_borlandrtti::descriptors(&img).values().map(|d| (d.addr, d.end)).collect())
+            .unwrap_or_default();
+        let in_record = |e: u64| records.range(..=e).next_back().is_some_and(|(_, &end)| e < end);
+        if !labels.is_empty() || !records.is_empty() {
             let proposed = committed_entries
                 .iter()
                 .chain(listing.functions().map(|(vma, _)| vma))
                 .chain(out.iter().flat_map(|(_, o)| o.entries.iter()));
             let mut cases: std::collections::BTreeSet<u64> = proposed
                 .copied()
-                .filter(|e| labels.contains(e) && !vouched.contains(e))
+                .filter(|&e| (labels.contains(&e) || in_record(e)) && !vouched.contains(&e))
                 .filter(|&e| !listing.function_at(e).is_some_and(|f| f.from_symbol))
                 .filter(|&e| !listing.refs_to(e).iter().any(|r| r.kind == crate::listing::RefKind::Call))
                 .collect();

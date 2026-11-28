@@ -5770,6 +5770,30 @@ every other binary's pass list is byte-identical to before the pass existed):
   exactly what a search per class would. A search per class is
   `O(classes × image)`: `torch_cpu.dll` (31,623 type descriptors in 309 MB) did
   not finish loading in 30 minutes that way.
+- **(kuna) Borland RTTI** (`borlandrtti`, a PE32 Borland's linker built, on by default
+  and inert elsewhere;
+  `decompiler/crates/kuna-analysis/src/analyzers/rtti/kuna_borlandrtti.rs`): Borland C++
+  writes a type descriptor, the runtime's `tpid`, into the code segment for each class
+  whose `dynamic_cast` or `typeid` the program may need. It survives stripping and
+  carries the class's size, its source name inline (`Store::Inventory`,
+  `Vector<Route::Stop>`), its direct bases with their subobject offsets, and its
+  destructor. Descriptors are read wherever a relocated word points at one, and through
+  the base lists of those found (`kuna_borlandrtti.rs (descriptors)`); the parse bounds
+  each record exactly, name and tables included. A vtable is a `[tpid*, 0, 0]` prefix in
+  data naming a polymorphic class, followed by its relocated code pointers; a second
+  base's table follows as `[subobject offset, distance back to the first slot]` and its
+  `add eax,-K; jmp` thunks (`kuna_borlandrtti.rs (vtables)`). The pass labels each class's
+  descriptor, vtable and vptr in the `itaniumrtti` scheme, names each destructor
+  `C::~C`, and names each slot `C::vfunc_<i>` after the most basic class whose table
+  holds it; a target whose claimants share no lineage, such as the pure-virtual stub,
+  keeps its address name (`kuna_borlandrtti.rs (emit)`). Class names pass through the
+  same identifier sanitizer as the Itanium pass. With `borlandcode` on, an entry another
+  oracle proposed inside a descriptor's bytes, that nothing vouches for or calls, is
+  dropped beside the switch labels (chapter 01 §1.5). Measured on a 3.5 MB Borland C++
+  5.02 application against its source's mangled names: 4,649 virtual methods named for
+  their class and 9 for a subclass (the defining class emits no descriptor), 1,196
+  destructors right and 2 wrong, and false starts between functions in `reliable` down
+  from 735 to 353.
 - **(kuna) Itanium RTTI** (`itaniumrtti`, ELF and Mach-O, on by default and inert elsewhere;
   `decompiler/crates/kuna-analysis/src/analyzers/rtti/kuna_itaniumrtti.rs`): the
   GCC/Clang counterpart of the pass above, and a capability with **no Ghidra

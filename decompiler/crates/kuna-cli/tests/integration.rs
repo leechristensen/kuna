@@ -348,6 +348,9 @@ mod borlandabi_cli;
 #[path = "borlandcode_cli.rs"]
 mod borlandcode_cli;
 
+#[path = "borlandrtti_cli.rs"]
+mod borlandrtti_cli;
+
 #[path = "tailform_round_trip.rs"]
 mod tailform_round_trip;
 
