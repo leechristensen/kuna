@@ -37,7 +37,18 @@ signatures and function starts:
 1. **Virtual calls are untyped.** A call through a vtable prints as
    `(**(void (**)(...))(*a0 + 0x18))(a0, ...)` although `borlandrtti` names every
    class's vtable and slots. 4,310 such calls in 1,414 functions of the measured
-   application.
+   application. Tried: declaring each class as a struct holding only its typed
+   vptr (`C_vtbl` of `vfunc_<i>` code pointers) and hinting each method's `this`
+   as `C *`. It named 843 calls (`this->vptr->vfunc_6(...)`) but the named
+   struct stops `structsynth`, which defers to any named pointee, so 8,150 field
+   reads became `*(int *)&this->field_0x8` gap casts; it was not kept. Only about
+   15% of the calls are on `this` in a method whose class is known; the rest are
+   on parameters, members and returned objects and need the class carried across
+   functions. Two pieces would make the `this` part work: `structsynth` treating
+   a class record that declares only its vptrs as open (synthesize the fields,
+   then merge in the class's name and typed vptrs), and a cross-function source
+   of object classes (a constructor's vptr store, `new` sites, `__DynamicCast`
+   targets).
 2. **Float arguments after a register argument at a call site.** A call to
    `scale(float, int *, float)` passes the pointer in EAX and both floats on the
    stack; when the callee is not yet resolved, `forceNoUse` ends the argument list
