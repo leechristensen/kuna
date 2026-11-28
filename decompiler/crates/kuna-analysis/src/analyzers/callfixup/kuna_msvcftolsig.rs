@@ -1,4 +1,4 @@
-//! (kuna) Recognize the statically linked MSVC x86-32 float-to-integer CRT
+//! (kuna) Recognize the statically linked MSVC and Borland x86-32 float-to-integer
 //! helpers in a stripped PE by their bytes, so the `kuna_msvcftol` call-fixup
 //! reaches them.
 //!
@@ -69,7 +69,25 @@ const FTOL: &[u8] = &[
     0x45, 0xf4, 0x8b, 0x55, 0xf8, 0xc9, 0xc3,
 ];
 
-const SIGNATURES: [Signature; 2] = [
+/// Borland C++ 5's `cw32` `_ftol`: the control word forced to truncation around a
+/// 64-bit `fistp`, the result in `EDX:EAX`.
+const BORLAND_FTOL: &[u8] = &[
+    0x55, 0x8b, 0xec, 0x8d, 0x65, 0xf4, 0x9b, 0xd9, 0x7d, 0xfc, 0x9b, 0x8a, 0x45, 0xfd, 0x80, 0x4d,
+    0xfd, 0x0c, 0xd9, 0x6d, 0xfc, 0xdf, 0x7d, 0xf4, 0x88, 0x45, 0xfd, 0xd9, 0x6d, 0xfc, 0x8b, 0x45,
+    0xf4, 0x8b, 0x55, 0xf8, 0x8b, 0xe5, 0x5d, 0xc3,
+];
+
+/// `fldcw [cw]; wait; fistp dword [r]; mov eax,[r]; ret`: a 32-bit conversion
+/// through a static truncating control word, which a Borland program may link in
+/// place of the runtime's `_ftol`. The three absolute operands are wild, and the
+/// `fistp` target must be the word `mov` reads.
+fn fistp32_at(code: &[u8], at: usize) -> bool {
+    let Some(w) = code.get(at..at + 19) else { return false };
+    w[0..2] == [0xd9, 0x2d] && w[6] == 0x9b && w[7..9] == [0xdb, 0x1d] && w[13] == 0xa1 && w[18] == 0xc3
+        && w[9..13] == w[14..18]
+}
+
+const SIGNATURES: [Signature; 3] = [
     Signature {
         bytes: FTOL2_X87,
         entries: &[(0, "__ftol2")],
@@ -81,6 +99,7 @@ const SIGNATURES: [Signature; 2] = [
         }),
     },
     Signature { bytes: FTOL, entries: &[(0, "__ftol")], head: None },
+    Signature { bytes: BORLAND_FTOL, entries: &[(0, "__ftol")], head: None },
 ];
 
 fn head_matches(code: &[u8], start: usize, head: &Head) -> bool {
@@ -105,6 +124,11 @@ pub fn scan_bytes(code: &[u8], base: u64) -> Vec<(u64, &'static str)> {
                     head.entries.iter().map(|&(off, name)| (base + (start + off) as u64, name)),
                 );
             }
+        }
+    }
+    for at in memmem::find_iter(code, &[0xd9, 0x2d]) {
+        if fistp32_at(code, at) {
+            hits.push((base + at as u64, "__ftol32"));
         }
     }
     hits.sort_unstable();

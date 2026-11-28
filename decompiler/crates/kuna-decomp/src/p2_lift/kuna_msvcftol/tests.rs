@@ -47,7 +47,7 @@ fn payloads_split_the_crt_targets_by_result_width() {
         targets,
         vec![
             vec!["__ftol", "__ftol2"],
-            vec!["__ftol2_sse", "__ftol2_pentium4", "__ftol2_sse_excpt"],
+            vec!["__ftol2_sse", "__ftol2_pentium4", "__ftol2_sse_excpt", "__ftol32"],
         ]
     );
 }

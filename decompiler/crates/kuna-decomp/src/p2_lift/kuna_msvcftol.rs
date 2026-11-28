@@ -65,8 +65,11 @@
 //!
 //! # Targets
 //!
-//! `__ftol` (pre-VS2002) and `__ftol2` (VS2002+) take the 64-bit payload;
-//! `__ftol2_sse`, `__ftol2_pentium4` and `__ftol2_sse_excpt` the 32-bit one.
+//! `__ftol` (pre-VS2002, and Borland's `cw32` `_ftol`) and `__ftol2` (VS2002+)
+//! take the 64-bit payload; `__ftol2_sse`, `__ftol2_pentium4`,
+//! `__ftol2_sse_excpt` and `__ftol32` (kuna's name for the
+//! `fldcw [m]; fistp dword [m]; mov eax,[m]; ret` helper a Borland program can
+//! carry in place of the runtime's) the 32-bit one.
 //! All take `ST0`. In a stripped PE, `kuna_analysis::callfixup::kuna_msvcftolsig`
 //! names them by their bytes. The installer probes a function name
 //! bare, then `_`-prefixed, then `__`-prefixed
@@ -118,6 +121,7 @@ pub fn payload_sse_xml() -> String {
   <target name="__ftol2_sse"/>
   <target name="__ftol2_pentium4"/>
   <target name="__ftol2_sse_excpt"/>
+  <target name="__ftol32"/>
   <pcode>
     <body><![CDATA[
       ESP = ESP + 4;

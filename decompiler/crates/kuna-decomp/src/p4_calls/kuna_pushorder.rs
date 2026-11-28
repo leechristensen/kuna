@@ -49,6 +49,28 @@ pub(crate) fn order_trials(trials: &mut [ParamTrial], entries: &[ParamEntry]) {
     }
 }
 
+/// Under a convention with a left-to-right stack entry, mark inactive each unused
+/// register hole (an `unref` trial the trial map added) that no genuinely used
+/// register follows. Borland's register convention passes a floating-point
+/// argument on the stack whatever registers are free, so `f(float, int *, float)`
+/// takes its pointer in EAX and leaves EDX and ECX empty: they are not
+/// parameters the function ignores.
+pub(crate) fn drop_register_holes(trials: &mut [ParamTrial], entries: &[ParamEntry]) {
+    if !entries.iter().any(|e| e.is_left_to_right()) {
+        return;
+    }
+    let register = |t: &ParamTrial| {
+        t.get_entry().and_then(|e| entries.get(e)).is_some_and(|e| e.get_space().get_type() != spacetype::IPTR_SPACEBASE)
+    };
+    let last_used = trials.iter().rposition(|t| register(t) && t.is_active() && !t.is_unref());
+    let from = last_used.map_or(0, |i| i + 1);
+    for t in trials[from..].iter_mut() {
+        if register(t) && t.is_active() && t.is_unref() {
+            t.mark_inactive();
+        }
+    }
+}
+
 /// Mirror a known prototype's arguments on each left-to-right entry within the area
 /// they occupy, so the first argument sits highest. `status` is the slot count each
 /// group consumed.

@@ -5399,6 +5399,14 @@ moves.
   for images that link only it), and, when that tail sits 0x36 bytes after the
   object's head with its two relocated `___sse2_available` operands wildcarded,
   the head's `__ftol2_sse`, `__ftol2_pentium4` and `__ftol2_sse_excpt` entries.
+  Borland's `cw32` `_ftol`, which truncates through a 64-bit `fistp` and returns
+  `EDX:EAX`, is matched whole as `__ftol`. A program may carry its own
+  `fldcw [cw]; wait; fistp dword [r]; mov eax,[r]; ret` instead (a static
+  truncating control word, the result in `EAX` alone); it is matched with its
+  three absolute operands wild, the `fistp` target required to be the word the
+  `mov` reads, and named `__ftol32`, which takes the 32-bit payload. On a 3.5 MB
+  Borland C++ 5.02 application that helper's 725 calls had all lost their
+  operand.
   Each entry is committed as a function symbol under its CRT name (plus a
   placeholder rename for one another fact already installed) and as a call-fixup
   fact; a match only names and tags, and a near miss of any one byte is no match.

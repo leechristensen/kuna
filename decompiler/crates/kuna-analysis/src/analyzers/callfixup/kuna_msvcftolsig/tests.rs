@@ -54,3 +54,21 @@ fn truncated_stream_is_ignored() {
     assert!(scan_bytes(&FTOL[..FTOL.len() - 1], 0).is_empty());
 }
 
+
+#[test]
+fn borland_runtime_ftol_and_the_fistp32_helper() {
+    let mut code = vec![0x90u8; 8];
+    code.extend_from_slice(BORLAND_FTOL);
+    let fistp32 = [
+        0xd9, 0x2d, 0x5c, 0xcb, 0x72, 0x00, 0x9b, 0xdb, 0x1d, 0x58, 0xcb, 0x72, 0x00, 0xa1, 0x58, 0xcb, 0x72, 0x00,
+        0xc3,
+    ];
+    let at = code.len();
+    code.extend_from_slice(&fistp32);
+    let hits = scan_bytes(&code, 0x1000);
+    assert!(hits.contains(&(0x1008, "__ftol")), "{hits:?}");
+    assert!(hits.contains(&(0x1000 + at as u64, "__ftol32")), "{hits:?}");
+    let mut other = fistp32;
+    other[14] = 0x00;
+    assert!(scan_bytes(&other, 0).is_empty(), "the fistp target must be the word mov reads");
+}

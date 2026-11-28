@@ -43,7 +43,8 @@ fn stack_arguments_read_first_to_last() {
 fn a_float_result_keeps_its_computation() {
     let auto = decompiled(SCALE, &[]);
     assert!(auto.starts_with("long double sub_401130("), "{auto}");
-    assert!(auto.contains("* (long double)a3 + (long double)a4;"), "{auto}");
+    assert!(auto.starts_with("long double sub_401130(void *a0,float a1,float a2)"), "{auto}");
+    assert!(auto.contains("* (long double)a1 + (long double)a2;"), "{auto}");
 }
 
 #[test]
@@ -92,4 +93,11 @@ fn a_byte_result_and_a_byte_argument_lose_their_stale_high_bytes() {
     assert!(!main.contains("0xffffff00"), "{main}");
     let kept = bool_fixture("0x401108", &["--option", "gobool", "off"]);
     assert!(kept.contains("0xffffff00"), "{kept}");
+}
+
+#[test]
+fn the_runtime_ftol_is_a_cast() {
+    let main = decompiled("0x401140", &[]);
+    assert!(main.contains("(int)(long long)(long double)sub_401130("), "{main}");
+    assert!(!main.contains("sub_4062dc"), "{main}");
 }

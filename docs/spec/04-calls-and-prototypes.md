@@ -683,10 +683,28 @@ next to the return address (`kuna_pushorder.rs (compact)`, called from
 `fspec.rs (ParamListStandard::assign_map_standard)`). `x86borland.cspec` sets
 the attribute on its `__fastcall` default. The same spec gains a
 `<datatype name="float"/><goto_stack/>` rule there, because the convention never
-passes a floating-point argument in EAX, EDX or ECX, and the ST0 and EDX:EAX
-outputs `x86win.cspec` declares: without ST0 a float-returning function's
-result is dead and its whole computation is removed. The other three models of
-the spec gain the ST0 output only.
+passes a floating-point argument in EAX, EDX or ECX, and the ST0 output
+`x86win.cspec` declares: without it a float-returning function's result is dead
+and its whole computation is removed. The other three models of the spec gain it
+too. (An EDX:EAX output was tried and left out: with it, the EDX a callee
+clobbers reads as the high half of its result and then as the next call's
+argument, each use justifying the other.)
+
+Because a floating-point argument goes to the stack whatever registers are
+free, the entry also changes how unused argument registers are read in front of
+the stack. `f(float, int *, float)` takes its pointer in EAX and leaves EDX and
+ECX empty. In the function's own recovery the trial map fills such registers as
+`unref` holes in front of the used stack slots; under a left-to-right entry each
+hole that no genuinely used register follows is marked inactive instead
+(`kuna_pushorder.rs (drop_register_holes)`), so `scale` recovers as
+`(void *a0,float a1,float a2)` rather than with two phantom register
+parameters. In `forceInactiveChain` an argument register the caller never set is
+skipped rather than counted as a hole or as the end of the argument list
+(`fspec.rs (ParamListStandard::force_inactive_chain)`). `forceNoUse`, which ends
+the list at the first register that is definitely not an argument, is left
+as upstream has it: resetting it at the stack recovered the float arguments of a
+call to a callee nothing had resolved, but on a 3.5 MB Borland application it
+cost 617 other calls their arguments.
 
 The bundled AArch64 cspecs (`AARCH64.cspec`, `AARCH64_apple.cspec` and
 `AARCH64_win.cspec`) never split an argument wider than one general register

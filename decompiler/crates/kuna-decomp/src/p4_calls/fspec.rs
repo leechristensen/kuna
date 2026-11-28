@@ -1665,6 +1665,12 @@ impl ParamActive {
         super::kuna_pushorder::order_trials(&mut self.trial, entries);
     }
 
+    /// (kuna) Drop the unused-register holes a left-to-right stack entry's
+    /// convention never fills (see [`super::kuna_pushorder::drop_register_holes`]).
+    pub fn drop_left_to_right_holes(&mut self, entries: &[ParamEntry]) {
+        super::kuna_pushorder::drop_register_holes(&mut self.trial, entries);
+    }
+
     /// Sort the trials by fixed position then by [`ParamTrial::cmp`] (C++
     /// `sortFixedPosition`).
     pub fn sort_fixed_position(&mut self, entries: &[ParamEntry]) {
@@ -3423,6 +3429,13 @@ impl ParamListStandard {
             if defnouse {
                 continue;
             }
+            // (kuna) Under a left-to-right stack entry (Borland's register
+            // convention) a floating-point argument goes to the stack whatever
+            // registers are free, so an argument register the caller never set
+            // is neither a hole nor the end of the list.
+            if !is_act && !addr_is_spacebase && self.entry.iter().any(|e| e.is_left_to_right()) {
+                continue;
+            }
             // (kuna) `passthrough`: a run of inactive slots that holds a
             // register the caller forwards to a callee that takes it, and
             // otherwise only registers the callee takes, is filled; any other
@@ -3582,6 +3595,7 @@ impl ParamListStandard {
         for i in 0..num_section {
             self.force_inactive_chain(active, 2, trial_start[i], trial_start[i + 1], group_start[i]);
         }
+        active.drop_left_to_right_holes(&self.entry);
         for i in 0..active.get_num_trials() {
             if active.get_trial(i).is_active() {
                 active.get_trial_mut(i).mark_used();
