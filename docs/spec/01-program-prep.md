@@ -4252,7 +4252,8 @@ moves.
   `LibProtoPass` therefore also reports the names the image imports from a C
   runtime DLL (`decompiler/crates/kuna-analysis/src/loader/pe_iat.rs
   (c_runtime_import_names)`: `msvcrt`/`msvcr*`, `ucrtbase`, the
-  `api-ms-win-crt-*` forwarders, `vcruntime*`, `crtdll`), and the commit boundary
+  `api-ms-win-crt-*` forwarders, `vcruntime*`, `crtdll`, and Borland's `cw32*` and
+  `cc32*` runtime DLLs), and the commit boundary
   (`decompiler/crates/kuna-console/src/engine.rs (commit_analysis_output)`)
   declares the prototypes parked under those names with the spec's `__cdecl`
   model, whose stated `extrapop` of 4 leaves nothing for the declared-callee
@@ -4260,6 +4261,18 @@ moves.
   spellings the libc tables carry are `__stdcall` WinSock exports and keep the
   default. Only where the default model's `extrapop` is unknown and the spec
   registers a `__cdecl` model of its own, so x86-64 and every ELF are untouched.
+
+  The opposite case arises where the default model is not `__stdcall` at all: the
+  Borland compiler spec `borlandabi` selects passes its first three arguments in
+  EAX, EDX and ECX. A Windows API import read under that default takes its
+  arguments from registers the caller never set, so `SendMessageA` and
+  `GetClientRect` rendered with no arguments and their pushes were left behind as
+  stores. Where the default model is not `__stdcall` and the spec registers one,
+  `Win32SigsPass` binds `__stdcall` to every address an import other than a C
+  runtime one resolves to (`kuna_win32sigs.rs (stdcall_imports)`, committed as model
+  facts), whether or not the table carries its signature, so the import's arity
+  and each call's arguments are read the way the DLL takes them. Wherever
+  `__stdcall` is the default, as on every Microsoft and MinGW PE, nothing is bound.
 - **(kuna) Declared names** (`declaredlibcproto`,
   `decompiler/crates/kuna-analysis/src/analyzers/protos/mod.rs (declared_libc_prototype)`,
   consulted from `decompiler/crates/kuna-console/src/engine.rs (ConsoleProgram::declare_function)`):

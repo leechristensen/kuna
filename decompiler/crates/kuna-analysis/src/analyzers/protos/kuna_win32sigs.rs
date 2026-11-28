@@ -253,8 +253,34 @@ impl AnalysisPass for Win32SigsPass {
         let (_addr_size, word_size) = ctx.arch.data_org();
         let imports = imported_addrs_by_name(ctx.file, ctx.bytes);
         seed_resolved_prototypes(&mut out, &imports, WIN32, types, word_size, super::L);
+        out.models = stdcall_imports(ctx, &imports);
         out
     }
+}
+
+/// (kuna) Where the image's default convention is not `__stdcall` (Borland's
+/// register convention passes arguments in EAX, EDX and ECX), an import from any
+/// DLL but a C runtime is still a `WINAPI` export: bind `__stdcall` to every
+/// address it resolves to, so its signature and the arguments of each call to it
+/// are read the way the DLL takes them. A no-op wherever `__stdcall` is the
+/// default, as on every Microsoft and MinGW PE.
+fn stdcall_imports(ctx: &AnalysisCtx, imports: &[(String, u64)]) -> Vec<crate::pass::ModelFact> {
+    let arch = ctx.arch;
+    if arch.default_fp().is_none_or(|m| m.get_name() == "__stdcall") || arch.get_model("__stdcall").is_none() {
+        return Vec::new();
+    }
+    let runtime: std::collections::HashSet<String> =
+        crate::loader::pe_iat::c_runtime_import_names(ctx.bytes).into_iter().collect();
+    imports
+        .iter()
+        .filter(|(name, _)| !runtime.contains(name))
+        .map(|&(_, func_addr)| crate::pass::ModelFact {
+            func_addr,
+            model: "__stdcall",
+            leaf_stack_inputs: None,
+            maybe_self: false,
+        })
+        .collect()
 }
 
 #[cfg(test)]

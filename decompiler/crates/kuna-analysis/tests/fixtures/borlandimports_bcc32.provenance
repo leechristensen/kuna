@@ -1,0 +1,17 @@
+borlandimports_bcc32.exe -- the fixture for Windows API imports under the
+Borland register convention (option borlandabi;
+decompiler/crates/kuna-cli/tests/borlandabi_cli.rs).
+
+What it is
+  A console PE32 that Borland C++ 5.02 built from borlandimports_bcc32.c with
+  -pr. notify (0x401108) takes its three arguments in EAX, EDX and ECX and
+  passes them on to lstrlenA, MessageBoxA and SetWindowTextA, __stdcall imports
+  from kernel32 and user32. The static runtime (cw32.lib) is linked in.
+
+How it was built (Borland C++ 5.02 under Wine)
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c borlandimports_bcc32.c
+  ilink32 -Tpe -ap -c -m -LC:\BC5\LIB c0x32.obj borlandimports_bcc32.obj, borlandimports_bcc32.exe, borlandimports_bcc32.map, import32.lib cw32.lib
+
+  sha256 780193bdcc387bbbee6f25d6e15dc1d71f91e90f76c21a94be2d344ae6bf942d
+  (ilink32 stamps the time and leaves uninitialized buffer bytes in a few
+  headers, so a rebuild differs from this file in those bytes only.)

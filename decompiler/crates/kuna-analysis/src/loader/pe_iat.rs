@@ -112,8 +112,9 @@ pub(crate) fn resolve_pe_import_slots(bytes: &[u8]) -> Vec<(u64, u64)> {
 
 /// The function names a PE imports by name from a Microsoft C runtime DLL
 /// (`msvcrt`, `msvcr*`, the UCRT and its `api-ms-win-crt-*` forwarders,
-/// `vcruntime*`, `crtdll`). Every export of those is `__cdecl`: the caller
-/// removes the arguments. Empty for a non-PE or an unparsable import directory.
+/// `vcruntime*`, `crtdll`) or a Borland one (`cw32*`, `cc32*`). Every C export of
+/// those is `__cdecl`: the caller removes the arguments. Empty for a non-PE or an
+/// unparsable import directory.
 pub(crate) fn c_runtime_import_names(bytes: &[u8]) -> Vec<String> {
     match FileKind::parse(bytes) {
         Ok(FileKind::Pe64) => PeFile64::parse(bytes).map(|pe| c_runtime_names(&pe)),
@@ -154,6 +155,8 @@ fn is_c_runtime_dll(dll: &[u8]) -> bool {
         || dll.starts_with(b"api-ms-win-crt-")
         || dll.starts_with(b"vcruntime")
         || dll == b"crtdll.dll"
+        || dll.starts_with(b"cw32")
+        || dll.starts_with(b"cc32")
 }
 
 /// [`resolve_pe_import_slots`] over a typed `PeFile`: reuse the INT/IAT lockstep
