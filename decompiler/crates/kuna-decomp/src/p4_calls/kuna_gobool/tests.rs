@@ -107,5 +107,5 @@ fn apply_is_inert_without_a_matching_return() {
     // No ops exist; the per-op driver would never call us, and a direct call
     // on a dangling id must refuse cleanly.
     assert_eq!(rule.apply_op(crate::context::OpId::default(), &mut fd), 0);
-    assert_eq!(rule.get_op_list(), vec![OpCode::CPUI_RETURN]);
+    assert_eq!(rule.get_op_list(), vec![OpCode::CPUI_RETURN, OpCode::CPUI_CALL, OpCode::CPUI_CALLIND]);
 }

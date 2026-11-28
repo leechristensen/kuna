@@ -1,0 +1,17 @@
+borlandbool_bcc32.exe -- the fixture for one-byte results and arguments under
+the Borland register convention (option gobool;
+decompiler/crates/kuna-cli/tests/borlandabi_cli.rs).
+
+What it is
+  A console PE32 that Borland C++ 5.02 built from borlandbool_bcc32.cpp with
+  -pr. isOpen (0x401108) returns a bool member with mov al,[eax]; main
+  (0x401120) passes true to setOpen (0x40111c) with mov dl,1. In both only the
+  low byte of the register is set. The static runtime (cw32.lib) is linked in.
+
+How it was built (Borland C++ 5.02 under Wine)
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c borlandbool_bcc32.cpp
+  ilink32 -Tpe -ap -c -m -LC:\BC5\LIB c0x32.obj borlandbool_bcc32.obj, borlandbool_bcc32.exe, borlandbool_bcc32.map, import32.lib cw32.lib
+
+  sha256 0569ec3198f6000e7bb8bcd7f8f93e4997f9fe58cb4b343433a2d5f8257224b1
+  (ilink32 stamps the time and leaves uninitialized buffer bytes in a few
+  headers, so a rebuild differs from this file in those bytes only.)

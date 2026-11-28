@@ -10358,6 +10358,20 @@ stage-test bytechunk); `off` keeps the faithful concatenation. Pinned by
 `tests/stages/kuna-gobool.xml` (two-pass over a hand-assembled
 `mov %rdi,%rax; cmp $1,%rdi; sete %al; ret`).
 
+Borland C++ has the same habit. Its register convention returns a `bool` or `char`
+in AL (`mov al,1`, `mov al,[eax+0x10]`) and passes one in DL or CL (`mov dl,1`)
+without touching the rest of the register, and a result or argument wider than a
+byte always sets the whole register. Under the Borland compiler spec (`borlandabi`)
+`auto` therefore also narrows, at a `RETURN` and at every argument of a `CALL` or
+`CALLIND`, a value whose upper bytes are stale and whose low byte is any one-byte
+value, not only a boolean definition. The rule looks through `COPY`s to the
+concatenation, and also matches it folded to `(stale & 0xffffff00) | ZEXT(byte)`
+or `| c` (`kuna_gobool.rs (stale_high_boolean)`). On Go the low byte must still be
+a boolean definition, or the constant 0 or 1. Measured on a 3.5 MB Borland C++
+5.02 application: functions printing a `& 0xffffff00 |` mask fell from 1,457 to
+99, `CONCAT31` from 204 to 94 and `undefined3` from 152 to 45. Pinned end to end
+by the `borlandbool_bcc32` fixture (`kuna-cli/tests/borlandabi_cli.rs`).
+
 ### Go compiler panic contracts
 
 `kuna_calleenoreturn.rs (is_no_return)` recognizes the exact Go compiler-check

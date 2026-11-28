@@ -3666,6 +3666,7 @@ impl Architecture {
         // `<eval_current_prototype>` nomination (see `crate::kuna_evalcurrentproto`).
         // With neither, the handle's own accessor falls back to `defaultfp`.
         ctx.evalfp_current = self.evalfp_current.clone().or_else(|| self.evalfp_current_spec.clone());
+        ctx.borland_language = crate::kuna_borlandabi::is_borland_language(&self.archid);
         // Carry the cspec's return-address storage (C++ `glb->defaultReturnAddr`)
         // so the per-function `Funcdata::testForReturnAddress` can detect a
         // BRANCHIND that is really a tail return through the return-address

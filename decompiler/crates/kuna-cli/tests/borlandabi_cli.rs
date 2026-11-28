@@ -73,3 +73,23 @@ fn a_whole_run_passes_stack_arguments_to_runtime_callees() {
     assert!(main.contains("sub_4042a0(v1,v2,Shape_typeinfo,Named_typeinfo,0)"), "{main}");
     assert!(main.contains("sub_404924(s_40b0f8,"), "{main}");
 }
+
+fn bool_fixture(addr: &str, extra: &[&str]) -> String {
+    let image = common::fixture("borlandbool_bcc32.exe");
+    let mut args = vec!["decompile", image.as_str(), "--addr", addr];
+    args.extend_from_slice(extra);
+    let (stdout, stderr, code) = common::run_kuna(&args);
+    assert_eq!(code, 0, "{stderr}");
+    stdout
+}
+
+#[test]
+fn a_byte_result_and_a_byte_argument_lose_their_stale_high_bytes() {
+    let is_open = bool_fixture("0x401108", &[]);
+    assert!(is_open.contains("return *a0;"), "{is_open}");
+    let main = bool_fixture("0x401120", &[]);
+    assert!(main.contains("sub_40111c(") && main.contains(",1);"), "{main}");
+    assert!(!main.contains("0xffffff00"), "{main}");
+    let kept = bool_fixture("0x401108", &["--option", "gobool", "off"]);
+    assert!(kept.contains("0xffffff00"), "{kept}");
+}

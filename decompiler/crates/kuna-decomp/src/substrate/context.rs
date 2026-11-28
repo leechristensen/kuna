@@ -725,6 +725,9 @@ pub struct ArchContext {
     /// The current-evaluation prototype model (C++ `evalfp_current`); falls back
     /// to `defaultfp` when unset.  Shared from the real architecture.
     pub evalfp_current: Option<Rc<crate::fspec::ProtoModel>>,
+    /// (kuna) The language was composed with the Borland compiler spec
+    /// ([`crate::kuna_borlandabi::is_borland_language`]).
+    pub borland_language: bool,
     /// Default storage location of a function's return address (C++
     /// `Architecture::defaultReturnAddr`), carried from the real architecture's
     /// cspec `<returnaddress>` decode.  `None` (== `space == 0`) for hand-built
@@ -1644,6 +1647,7 @@ impl ArchContext {
             virtual_this: None,
             defaultfp: None,
             evalfp_current: None,
+            borland_language: false,
             default_return_addr: None,
             indirect_return_addr: None,
             // C++ Architecture default: trim_recurse_max = 5 (resetDefaults).
