@@ -19,6 +19,7 @@ pub mod graph;
 pub mod callgraph;
 pub mod signature;
 pub mod analyzesigs;
+pub mod kuna_sigorigin;
 pub mod paramid;
 pub mod idiom;
 pub mod universalaction;

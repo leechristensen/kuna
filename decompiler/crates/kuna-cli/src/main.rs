@@ -34,6 +34,7 @@ mod project_stream;
 mod ppc32_pic_note;
 mod runtime_hints;
 mod rust_signatures;
+mod signatures;
 mod skill;
 mod specs;
 mod strings;
@@ -71,6 +72,7 @@ const COMMANDS: &[(&str, CommandHandler)] = &[
     ("fid", fid::run),
     ("flirt", flirt::run),
     ("rust-signatures", rust_signatures::run),
+    ("signatures", signatures::run),
 ];
 
 fn main() -> ExitCode {
@@ -171,6 +173,7 @@ fn usage() {
          kuna fid query <binary> --db <file.fid> --addr <address> [--addr <address> ...] --json\n\
          kuna flirt make <lib.a|*.o ...> -o <out.pat> [--sig <out.sig>] [--libname NAME]\n\
          kuna rust-signatures check [--manifest PATH] [--json]\n\
+         kuna signatures <binary> [--settings N] [--max-iter N] [--debug] [-o FILE] [--addr 0xVMA|@FILE]... [--functions a,b,..] [--define-function S[-E][=N]|@FILE]... [--option N V]... [--raw-image --target T --base VMA]\n\
          kuna --version\n\
          \n\
          --image NAME[+NAME...] (any subcommand): load those images of a dyld shared cache\n\

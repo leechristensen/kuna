@@ -4766,6 +4766,61 @@ module-qualified callee — the loader retains no library-module mapping.
 
 Design notes and the reasoning behind each rule: spec §9.7.
 
+## `kuna signatures` — BSim feature vectors
+
+```bash
+kuna signatures ./game.exe --addr 0x54f380 --addr 0x51bea0         # two functions, one load
+kuna signatures ./game.exe --addr @addrs.txt --define-function @bounds.txt -o sigs.json
+kuna signatures ./game.exe --addr 0x54f380 --settings 0x9 --debug  # constants in, with origins
+```
+
+Ghidra's BSim signatures for each selected function
+(`decompiler/crates/kuna-cli/src/signatures.rs`). The function is lifted and run
+through the `normalize` root action — the reduced pipeline upstream signs
+(`SignaturesAt::rawAction` switches to it): SSA, copy propagation and the rule
+pools, no type recovery and no structuring — and the ported signature engine
+(`infra/signature.rs`) reduces its data-flow and control-flow graphs to a
+multiset of 32-bit hashes. Registers, stack slots, instruction order and block
+layout enter no hash, so two functions that compute the same values over the same
+control flow get the same vector whatever their allocation; a different
+operation, operand size, constant (when the settings hash constants) or branch
+sense gives other hashes. One load serves every function: about 1 ms per function
+after a 0.3 s load on a 3.5 MB Borland PE.
+
+Targets are chosen as for `decompile-all`: `--addr` (repeatable; `--addr @FILE`
+reads one address per whitespace-separated word), `--functions`, or every
+CODE-backed entry; `--define-function S-E` bounds a function the loader does not
+know (the extent matters: flow following stops there). `--option`, `--mode`,
+`--raw-image --target T --base VMA` and the other load flags apply as there.
+
+| Flag | Meaning |
+|---|---|
+| `--settings N` | BSim's settings word (hex or decimal). Bit 0 is the check bit; above it, shifted left by two: `0x1` collapse sizes of 4 bytes and more, `0x2` collapse indirect-copy noise (COPY/INDIRECT/MULTIEQUAL chains), `0x10` leave constant values out, `0x20` leave out the fact of being an input, `0x40` leave out the fact of being a global. Default `0x49` (BSim's 32-bit default: noise collapsed, constants out); `0x9` keeps constants — field offsets and global addresses — in the hashes. Any other bit is refused. |
+| `--max-iter N` | Data-flow iterations, 1 to 64 (default 3: a varnode's hash reaches three steps up its expression tree). |
+| `--debug` | Each feature with its origin (below). |
+| `-o FILE` | Write the document there instead of stdout. |
+
+The document is one JSON object with one function per line:
+
+```
+{schemaVersion: 1, settings, maxIter, loadSeconds, seconds, failed,
+ functions: [{name, address, count, features: [[hash, count]..], debug?, error, seconds}]}
+```
+
+`features` is the sorted vector as `(hash, count)` pairs; `count` is their total.
+A function the pipeline cannot finish has an `error` and no features; the run
+continues. With `--debug`, `debug` lists every feature, sorted by hash, as
+`{hash, kind, op?, prev?, block?, inputs?}`:
+
+| `kind` | What it hashes, and where it comes from |
+|---|---|
+| `varnode` | One value the function computes. `op` is its defining op: `address`, p-code `opcode` (`INT_ADD`, `LOAD`, `CALL`, ...) and `text`, the expression rendered one step deeper than the hash reaches (`LOAD( (EAX + 0x1c) ) + 0xb4`, `CALL 0x0059fd64( .. )`; a load narrower than 4 bytes is `LOAD:1( .. )`). `inputs` are the hashes of the varnode features its op reads, through COPY, CAST and INDIRECT: a feature whose inputs another vector also holds is where a difference between the two starts, not one it inherits. |
+| `block` | A basic block. Without `op`, the block alone: its in- and out-degree, its neighbours' and the true/false sense of the edges into it, and its calls. With `op`, one root op of the block (CALL, CALLIND, CALLOTHER, STORE, CBRANCH, BRANCHIND, RETURN) hashed with its inputs and with `prev`, the root op before it. `block` gives `start`, `stop`, `in`, `out` and its `roots`. |
+| `copy` | The stand-alone COPYs of a block (values copied into a global or an output without being computed). |
+
+The surface is observational — it adds no analysis facts and changes no other
+output — so it has no option row.
+
 ## `kuna docs` — the manual, inside the binary
 
 ```bash

@@ -4220,3 +4220,39 @@ bounded walk and does not prove all dynamic execution paths.
 When raw-pcode receives an odd ARM32 code pointer, its private decode context
 starts in Thumb mode at the corresponding even byte address. The mode seed is
 scoped to that query and leaves the loaded program's context unchanged.
+
+### Signature query (kuna)
+
+`kuna signatures` (`decompiler/crates/kuna-cli/src/signatures.rs`) answers the
+question BSim asks — do two functions compute the same thing — for each selected
+function of one load. The decision rule is upstream's: the function is followed
+and run through the `normalize` root action instead of `decompile`
+(`decompiler/crates/kuna-decomp/src/infra/decompile_drive.rs
+(run_named_pipeline_variant)`, the switch `SignaturesAt::rawAction` makes), and
+the signature engine (`decompiler/crates/kuna-decomp/src/infra/signature.rs
+(GraphSigManager::generate)`) hashes every emitted varnode three steps up its
+expression tree, every basic block with its degree, its neighbours and the
+true/false sense of its in-edges, every root op of a block with the one before
+it, and each block's stand-alone COPYs. Nothing positional enters a hash, so the
+multiset is blind to register allocation, scheduling and block layout and
+sensitive to operations, sizes, constants (unless the settings word leaves them
+out) and control flow. The settings word is passed to the manager directly
+(`GraphSigManager::with_settings`) rather than through the process-global the
+console commands share, so one run can never sign under another's settings.
+
+The origins (`decompiler/crates/kuna-decomp/src/infra/kuna_sigorigin.rs
+(sign_function)`) are what upstream's `debugSignature` encodes as `<varsig>` /
+`<blocksig>` / `<copysig>`, in a form a reader can find in a listing: a varnode
+feature's defining op by address and opcode with its expression rendered one step
+deeper than the hash reaches, looking through COPY, CAST and INDIRECT as the
+noise collapse does and naming a call's target from its call specification; a
+block feature's address range, degree and root ops; and, per varnode feature,
+the hashes of the varnode features its op reads. A comparison of two vectors uses
+the last to tell where a difference starts from the differences it propagates: a
+differing feature whose inputs the other vector holds is where the two part.
+
+The pipeline does not reach type recovery, so a function `decompile` fails on
+late (an un-ported seam in structuring or emission) still signs; a failure inside
+`normalize` is that function's `error` and the run continues. The failure mode is
+BSim's: a function of a few instructions has few features, most of them common,
+and an equal vector there says little.

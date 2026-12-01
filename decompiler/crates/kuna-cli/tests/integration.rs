@@ -10,6 +10,8 @@ mod riscv_zcmp;
 mod common;
 #[path = "rust_signature_summary.rs"]
 mod rust_signature_summary;
+#[path = "signatures_cli.rs"]
+mod signatures_cli;
 #[path = "sparc_prologue_start.rs"]
 mod sparc_prologue_start;
 

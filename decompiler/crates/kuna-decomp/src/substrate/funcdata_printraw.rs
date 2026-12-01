@@ -254,7 +254,7 @@ fn render_varnode(
 /// else the space shortcut char + the raw address.  Returns the `expect`-ed
 /// size (the register's size, or the translator's default size) the caller
 /// compares against the varnode size to decide on the `:size` suffix.
-fn render_varnode_no_markup(
+pub(crate) fn render_varnode_no_markup(
     s: &mut String,
     arch: &Architecture,
     addr: &Address,

@@ -31,6 +31,9 @@ signatures and function starts:
 - function-start recall: `reliable` 96.8%, `fast` 79%
 - calls rendered with no arguments: 3,436 of 46,144 (12,823 before the call fixes)
 - functions printing a `& 0xffffff00 |` byte mask: 99 (1,457 before)
+- `kuna signatures`: 200 functions in one process in 1.4 s (0.2 s load, median
+  1.2 ms per function, none failed); 12 of 12 pairs of byte-identical functions at
+  two addresses give one vector under `0x49` and under `0x9`
 
 ## Open gaps
 
