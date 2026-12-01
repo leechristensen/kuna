@@ -176,6 +176,7 @@ pub(crate) struct PoolConfig<'a> {
     pub(crate) mode: &'static str,
     pub(crate) options: &'a [(String, String)],
     pub(crate) func_decls: Vec<String>,
+    pub(crate) symbols: Option<&'a str>,
     pub(crate) jump_assertions: &'a [kuna_console::assertions::Directive],
     pub(crate) no_vars: bool,
     pub(crate) want_proto: bool,
@@ -1119,6 +1120,9 @@ impl Worker {
         }
         if !cfg.jump_assertions.is_empty() {
             cmd.arg("--assert").arg(format!("@{}", scratch.join("jumps.assert").display()));
+        }
+        if let Some(path) = cfg.symbols {
+            cmd.arg("--symbols").arg(path);
         }
         for decl in &cfg.func_decls {
             cmd.arg("--define-function").arg(decl);
@@ -2927,6 +2931,7 @@ mod tests {
             mode: "fast",
             options: &[],
             func_decls: Vec::new(),
+            symbols: None,
             jump_assertions: &[],
             no_vars: false,
             want_proto: false,

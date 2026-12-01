@@ -4256,3 +4256,34 @@ late (an un-ported seam in structuring or emission) still signs; a failure insid
 `normalize` is that function's `error` and the run continues. The failure mode is
 BSim's: a function of a few instructions has few features, most of them common,
 and an equal vector there says little.
+
+A reduced pipeline runs under the prototype the database holds for the function,
+as the full drive does and as upstream's signing does (its `Funcdata` takes the
+function symbol's prototype): the pieces parked on the function's own symbol are
+applied, locked, under the convention declared for it, or, with no pieces, the
+convention bound to it alone is applied with its model locked
+(`decompiler/crates/kuna-decomp/src/infra/decompile_drive.rs
+(seed_declared_prototype)`). With no declaration the function is followed as
+before. A declared one-byte return makes the RETURN read AL alone, so a `mov
+al,K` path no longer drags the stale upper bytes of EAX into the features, and a
+declared callee is called with exactly its declared arguments, so a dead
+register is not an argument.
+
+The declarations come from `--symbols FILE`
+(`decompiler/crates/kuna-cli/src/kuna_borlandsyms.rs (apply)`), read for every
+surface that loads through `decompile_all::load_program`, right after the
+caller's function boundaries. Each line is an entry address and a Borland C++
+linker name, with what the name does not encode (`ret=`, `this=`, `conv=`,
+`args=`) and `type` lines sizing what a name passes by value. A decorated name is
+parsed into its convention and parameter list and written as a C declaration
+under the compiler spec's model of that convention (`__fastcall` for `qqr`,
+`__stdcall`, `__cdecl`), `this` first for a member, the deletion flag after it
+for a destructor, and a structure return as a pointer after the declared
+parameters (Borland passes the result buffer last); the console binds it like a `prototype` assertion, declaring a
+function symbol at an entry that has none
+(`decompiler/crates/kuna-console/src/kuna_declaredprotos.rs (bind)`), with the
+output left unlocked when no return was stated. A plain C runtime name binds
+`__cdecl` alone as a model fact
+(`decompiler/crates/kuna-console/src/kuna_declaredprotos.rs (bind_conventions)`).
+A list that cannot be stated exactly is skipped and counted in the run's
+`symbols` report.

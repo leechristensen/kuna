@@ -299,7 +299,8 @@ fn constant(val: u64, size: i32) -> String {
     let bits = (size.clamp(1, 8) * 8) as u32;
     let masked = if bits >= 64 { val } else { val & ((1u64 << bits) - 1) };
     let neg = if bits >= 64 { 0 } else { (1u64 << bits) - masked };
-    if masked != 0 && neg != 0 && neg <= 0x1000 {
+    let signed = bits < 64 && masked >> (bits - 1) == 1;
+    if signed && neg <= 0x1000 {
         return format!("-0x{neg:x}");
     }
     format!("0x{masked:x}")

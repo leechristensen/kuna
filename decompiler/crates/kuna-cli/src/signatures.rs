@@ -4,6 +4,7 @@
 //!   kuna signatures <binary> [--settings N] [--max-iter N] [--debug] [-o FILE]
 //!                   [--addr 0xVMA|@FILE].. [--functions a,b,..]
 //!                   [--define-function S[-E][=N]|@FILE].. [--option N V]..
+//!                   [--symbols FILE]
 //!                   [--raw-image --target T --base VMA] [--mode ..]
 //! ```
 //!
@@ -15,7 +16,8 @@
 //! shifted left by two (`0x49`, BSim's 32-bit default, leaves constants out of
 //! the hashes; `0x09` keeps them in).
 //!
-//! The output is observational: it adds no analysis facts and changes no other
+//! The output is observational: it adds no analysis facts of its own (the
+//! prototypes `--symbols` states are the caller's) and changes no other
 //! surface, so it has no option row. Schema: `docs/cli.md`.
 
 use std::time::Instant;
@@ -122,6 +124,7 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
     let args = parse_args(&rest, "signatures")?;
     let started = Instant::now();
     let mut prog = load_program(&args, DriverDefaults::Decompile)?;
+    let bound = crate::kuna_borlandsyms::last_report();
     let load_seconds = started.elapsed().as_secs_f64();
     let targets = resolve_targets(&prog, &args)?;
     let mut rows: Vec<String> = Vec::with_capacity(targets.len());
@@ -179,14 +182,18 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
         row.push(("seconds".into(), Json::Number(format!("{seconds:.4}"))));
         rows.push(dumps_compact(&Json::Object(row)));
     }
-    let head = Json::Object(vec![
+    let mut head: Vec<(String, Json)> = vec![
         ("schemaVersion".into(), num(SCHEMA_VERSION)),
         ("settings".into(), Json::Str(format!("0x{:x}", own.settings))),
         ("maxIter".into(), num(own.maxiter.unwrap_or(3) as u64)),
         ("loadSeconds".into(), Json::Number(format!("{load_seconds:.4}"))),
         ("seconds".into(), Json::Number(format!("{:.4}", started.elapsed().as_secs_f64()))),
         ("failed".into(), num(failed as u64)),
-    ]);
+    ];
+    if let Some(report) = &bound {
+        head.push(("symbols".into(), report.json()));
+    }
+    let head = Json::Object(head);
     let head = dumps_compact(&head);
     let mut text = String::with_capacity(rows.iter().map(String::len).sum::<usize>() + 64);
     text.push_str(&head[..head.len() - 1]);
@@ -261,6 +268,7 @@ fn usage() {
         "usage: kuna signatures <binary> [--settings N] [--max-iter N] [--debug] [-o FILE]\n\
          \x20                      [--addr 0xVMA|@FILE].. [--functions a,b,..]\n\
          \x20                      [--define-function S[-E][=N]|@FILE].. [--option N V]..\n\
+         \x20                      [--symbols FILE]\n\
          \x20                      [--mode auto|reliable|aggressive|fast]\n\
          \x20                      [--raw-image --target T --base VMA]\n\
          \n\
@@ -278,6 +286,9 @@ fn usage() {
          --debug        each feature with its kind (varnode, block, copy), its hash and\n\
          \x20              its origin: the defining op's address, opcode and expression;\n\
          \x20              a block's range, degree and root ops.\n\
-         --addr @FILE   one address per whitespace-separated word of FILE."
+         --addr @FILE   one address per whitespace-separated word of FILE.\n\
+         --symbols FILE Borland prototypes by address: a linker name per line and\n\
+         \x20              ret=, this=, conv=, args= (docs/cli.md); callers and the\n\
+         \x20              function itself are lifted under them."
     );
 }

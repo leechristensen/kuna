@@ -4798,14 +4798,53 @@ know (the extent matters: flow following stops there). `--option`, `--mode`,
 | `--settings N` | BSim's settings word (hex or decimal). Bit 0 is the check bit; above it, shifted left by two: `0x1` collapse sizes of 4 bytes and more, `0x2` collapse indirect-copy noise (COPY/INDIRECT/MULTIEQUAL chains), `0x10` leave constant values out, `0x20` leave out the fact of being an input, `0x40` leave out the fact of being a global. Default `0x49` (BSim's 32-bit default: noise collapsed, constants out); `0x9` keeps constants — field offsets and global addresses — in the hashes. Any other bit is refused. |
 | `--max-iter N` | Data-flow iterations, 1 to 64 (default 3: a varnode's hash reaches three steps up its expression tree). |
 | `--debug` | Each feature with its origin (below). |
+| `--symbols FILE` | Borland prototypes by address (below); each signed function is lifted under its own declared prototype and each call to a declared callee passes exactly its declared arguments. |
 | `-o FILE` | Write the document there instead of stdout. |
 
 The document is one JSON object with one function per line:
 
 ```
-{schemaVersion: 1, settings, maxIter, loadSeconds, seconds, failed,
+{schemaVersion: 1, settings, maxIter, loadSeconds, seconds, failed, symbols?,
  functions: [{name, address, count, features: [[hash, count]..], debug?, error, seconds}]}
 ```
+
+`symbols` (with `--symbols`) says what the file bound: `declared` prototypes,
+`convention` bindings, and `skipped` counted by reason.
+
+**Exact prototypes from Borland names (`--symbols FILE`).** Every surface that
+loads through `decompile-all`'s loader (`signatures`, `decompile-all`,
+`functions`, ...) takes a file of entry addresses and Borland C++ linker names,
+one function per line, with optional facts the name does not encode
+(`decompiler/crates/kuna-cli/src/kuna_borlandsyms.rs`):
+
+```text
+0x00497b04 @WeaponArray@processQuery$qqrp8SimQuery ret=i1 this=1
+0x006b8d08 ___org_strcat
+0x00401110 ssAxisSample ret=f4 this=0 conv=fastcall args=p
+type Point2I 8 struct
+```
+
+A decorated name is parsed (by `borlandunmangler`) into its calling convention
+and parameter list and bound as a declaration under the compiler spec's model of
+that convention: `qqr`, the register convention, puts the arguments that fit a
+register in EAX, EDX and ECX and the rest (floats, structures of any size, 8-byte
+integers) on the stack pushed first to last; `qqs` is `__stdcall`, a plain `q`
+`__cdecl`. A member takes `this` first, a destructor the deletion flag after it.
+`ret=` names the return, which a Borland name does not encode (`v`, `i1`, `i2`,
+`i4`, `i8`, `f4`, `f8`, `f10`, `p`, `sN` for an N-byte structure); without it only
+the inputs are locked. A structure return of any size is a hidden pointer passed
+after the declared parameters (a member returning a one-pointer `String` takes it
+in EDX; a static of four parameters returning 16 bytes passes it fifth): it is
+declared as one more pointer parameter, the output left open. `this=1|0` says whether a member has an implicit `this`
+(a name alone says so only for constructors, destructors and `const` members).
+`conv=` and `args=` (the same kinds, `...` for a variable tail) give the list of
+a function whose name encodes none, such as a static. A `type` line sizes a
+class, structure or enumeration a name passes by value. A plain C runtime name
+(`_strcat`, `___org_memset`) binds `__cdecl` alone, its arguments recovered under
+it; a few runtime helpers are declared in a table, and `_ftol` (a call fixup) is
+left alone. A function whose list cannot be stated exactly (an unstated `this`, a
+by-value type of unknown size, Pascal) is skipped and counted. A function symbol is declared at each bound entry that has none, so its
+callers see the binding.
 
 `features` is the sorted vector as `(hash, count)` pairs; `count` is their total.
 A function the pipeline cannot finish has an `error` and no features; the run

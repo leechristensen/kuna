@@ -307,13 +307,13 @@ fn binds_to(body: &Body, name: &str, single: bool) -> bool {
 }
 
 /// The console-side data organisation of the loaded program.
-fn data_org(prog: &ConsoleProgram) -> DataOrg {
+pub(crate) fn data_org(prog: &ConsoleProgram) -> DataOrg {
     let (addr_size, word_size) = prog.arch().data_org();
     DataOrg { addr_size, word_size }
 }
 
 /// Convert a user-facing address and build it in the default code space.
-fn code_addr(prog: &ConsoleProgram, vma: u64) -> Result<Address, String> {
+pub(crate) fn code_addr(prog: &ConsoleProgram, vma: u64) -> Result<Address, String> {
     let vma = prog.input_code_offset(vma).map_err(|e| e.explain().to_string())?;
     let space = prog
         .arch()
@@ -573,7 +573,7 @@ fn repaint_covered_symbols(
 
 /// C declarations are parsed as a statement; accept the caller's text with or
 /// without the terminating `;`.
-fn with_semicolon(decl: &str) -> String {
+pub(crate) fn with_semicolon(decl: &str) -> String {
     let decl = decl.trim();
     if decl.ends_with(';') {
         decl.to_string()

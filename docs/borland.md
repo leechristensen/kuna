@@ -17,6 +17,7 @@ normative descriptions are in the spec chapters it points to.
 | `borlandrtti` | chapter 01 (Borland RTTI) | Type descriptors name classes, vtables, virtual methods and destructors, and bound the descriptors' bytes. |
 | `gobool` (Borland arm) | chapter 04 | One-byte results and arguments set only in AL, DL or CL lose their stale upper bytes. |
 | `_ftol` helpers | chapter 01 (call fixups) | Borland's runtime `_ftol` and the `fistp dword` variant are read as casts. |
+| `--symbols FILE` | chapter 00 (signature query), `docs/cli.md` | Exact prototypes from Borland linker names (parsed by `borlandunmangler`), with the return, `this` and a static's list stated beside them; each function is lifted under its own and every call to it passes exactly its arguments. Structures are passed on the stack whatever their size; a structure return is a hidden pointer after the declared parameters. |
 
 Fixtures, all built with Borland C++ 5.02 under Wine, are under
 `decompiler/crates/kuna-analysis/tests/fixtures/borland*_bcc32.*` with their
@@ -34,6 +35,21 @@ signatures and function starts:
 - `kuna signatures`: 200 functions in one process in 1.4 s (0.2 s load, median
   1.2 ms per function, none failed); 12 of 12 pairs of byte-identical functions at
   two addresses give one vector under `0x49` and under `0x9`
+- with `--symbols` (17,905 lines from the application's state: 15,030 addresses
+  with their linker names, 11,600 of them with the return and `this` from the
+  objects' debug records, and 2,875 `type` lines): 13,908 prototypes declared
+  and 278 C runtime names bound `__cdecl`, in about 0.15 s more load (0.33 to
+  0.40 s against 0.2 s); skipped: 451 members whose `this` is not stated (template
+  instances and library members without records), 383 names that encode no
+  parameters and are not C runtime names, 7 by-value types of unknown size, 3
+  others. The "exact parameter lists"
+  line above was measured with a harness this page does not record; measured
+  instead at call sites: of 1,784 direct calls in 400 sampled functions to
+  callees whose debug records give the parameter list, 1,345 (75.4%) pass exactly
+  that many arguments as guessed and at least 1,738 (97.4%) with `--symbols`
+  (none more; the 46 counted short include renderings cut at 200 characters).
+  11 of 12 byte-identical pairs give one vector; the twelfth is a constructor and
+  an `operator=` whose source declares it `void`, which `--symbols` states.
 
 ## Open gaps
 
@@ -63,7 +79,10 @@ signatures and function starts:
    `scale(float, int *, float)` passes the pointer in EAX and both floats on the
    stack; when the callee is not yet resolved, `forceNoUse` ends the argument list
    at the unset EDX and the floats are dropped. Resetting it at the stack recovered
-   them but cost 617 other calls their arguments (chapter 04, `pushorder`).
+   them but cost 617 other calls their arguments (chapter 04, `pushorder`). With
+   the callee's prototype bound (`--symbols`, `@scale$qqrfpif`) the call passes all
+   three (`signatures_cli.rs`, `symbols_bind_borland_prototypes`); without one the
+   gap stands.
 3. **`(long double)` casts.** x87 arithmetic is printed at 10-byte precision, so
    float code carries about 28,000 `(long double)` casts in the measured
    application.
@@ -74,4 +93,21 @@ signatures and function starts:
    function-start patterns (`x86delphi_patterns.xml`) are not used. No Delphi
    sample has been measured.
 6. **A byte result is still typed `unsigned int`.** `gobool` removes the mask but
-   the return type stays four bytes wide.
+   the return type stays four bytes wide. A return stated in `--symbols` (`ret=i1`)
+   is one byte: the function's RETURN reads AL alone, in `signatures` as in the
+   full drive, so a path that sets only AL no longer carries EAX's upper bytes.
+7. **Indirect calls take whatever registers are live.** A call through a vtable
+   has no prototype, and kuna passes the EAX, EDX and ECX it finds set: the vtable
+   pointer the call goes through (`mov edx,[eax]; call [edx+0x5c]`) and dead
+   values. Under the register convention a register holding the vtable pointer of
+   the call cannot be an argument, nor can any register after it in EAX, EDX, ECX
+   order; that rule is not implemented. A comparison of two functions sets such
+   differences aside only when they are a register one side passes and the other
+   not.
+8. **A local reachable through an escaped pointer (suspected).** A stack slot
+   above a local whose address is passed to a call is treated as aliased by that
+   pointer (upstream `AliasChecker`), so its value passes through INDIRECTs at every
+   call; whether a spill slot lands above or below such a local is the frame
+   layout's choice, and two functions computing the same thing could then differ in
+   their features. Seen as stack-slot values inside the phis of one function whose
+   only difference is a spilled pointer; not confirmed by an experiment.

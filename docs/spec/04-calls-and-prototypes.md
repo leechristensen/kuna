@@ -683,7 +683,11 @@ next to the return address (`kuna_pushorder.rs (compact)`, called from
 `fspec.rs (ParamListStandard::assign_map_standard)`). `x86borland.cspec` sets
 the attribute on its `__fastcall` default. The same spec gains a
 `<datatype name="float"/><goto_stack/>` rule there, because the convention never
-passes a floating-point argument in EAX, EDX or ECX, and the ST0 output
+passes a floating-point argument in EAX, EDX or ECX, two more rules sending a
+`struct` or `union` there for the same reason (a four-byte class passed by
+value, such as a one-pointer string, is pushed: `FindButton(String)` reads it at
+`[ebp+8]`; the rules act only on a declared type, as `--symbols` states), and
+the ST0 output
 `x86win.cspec` declares: without it a float-returning function's result is dead
 and its whole computation is removed. The other three models of the spec gain it
 too. (An EDX:EAX output was tried and left out: with it, the EDX a callee

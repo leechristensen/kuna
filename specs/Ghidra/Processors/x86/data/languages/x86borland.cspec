@@ -45,6 +45,14 @@
           <datatype name="float"/>
           <goto_stack/>
         </rule>
+        <rule>   <!-- (kuna) nor does a structure or union, whatever its size -->
+          <datatype name="struct"/>
+          <goto_stack/>
+        </rule>
+        <rule>
+          <datatype name="union"/>
+          <goto_stack/>
+        </rule>
       </input>
       <output killedbycall="true">
         <pentry minsize="4" maxsize="10" metatype="float" extension="float">   <!-- (kuna) -->

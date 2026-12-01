@@ -50,6 +50,7 @@ pub mod consolemain;
 #[cfg(test)]
 mod kuna_buildstamp_fingerprint;
 pub mod assertions;
+pub mod kuna_declaredprotos;
 mod kuna_qualifiedstorage;
 pub mod assertsyntax;
 mod kuna_callproto;

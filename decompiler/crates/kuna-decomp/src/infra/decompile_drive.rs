@@ -2425,6 +2425,21 @@ fn decompile_func_full_with_objects_inner(
     })
 }
 
+/// The prototype parked on the function's own symbol, or the convention bound to
+/// it without one, applied to a freshly followed `fd` as the full drive applies
+/// them: Ghidra signs a function under the prototype its database holds.
+fn seed_declared_prototype(arch: &Architecture, fd: &mut Funcdata, entry: &Address) -> KunaResult<()> {
+    if let Some(pieces) = arch.symboltab.function_proto_pieces_across_scopes(entry).cloned() {
+        let model = fd.get_arch().callee_proto_model(entry);
+        fd.apply_locked_prototype_with_model(&pieces, model)?;
+    } else if let Some(model) = fd.get_arch().bound_proto_model(entry) {
+        let proto = fd.get_func_proto_mut();
+        proto.set_model(Some(model));
+        proto.set_model_lock(true);
+    }
+    Ok(())
+}
+
 /// (kuna) Build the IR for `name` and run a **named reduced pipeline** variant
 /// over it as a sub-query (C++ `IfcKunaPipeline::execute`).
 ///
@@ -2436,6 +2451,8 @@ fn decompile_func_full_with_objects_inner(
 /// resulting [`Funcdata`] holds whatever IR the reduced pipeline produced (for
 /// `normalize`, no `sblocks` — `quality` then hits its `hasNoStructBlocks`
 /// guard).  Stub aborts degrade to a recoverable `Err`, like the full drive.
+/// The function runs under the prototype declared for it, as in the full drive
+/// ([`seed_declared_prototype`]).
 pub fn run_named_pipeline_variant(
     arch: &mut Architecture,
     name: &str,
@@ -2443,7 +2460,9 @@ pub fn run_named_pipeline_variant(
     size: int4,
     variant: &str,
 ) -> KunaResult<Funcdata> {
+    let entry = funcaddr.clone();
     let mut fd = build_and_follow_flow(arch, name, funcaddr, size)?;
+    seed_declared_prototype(arch, &mut fd, &entry)?;
     let saved = arch.allacts.get_current_name().to_string();
     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         arch.allacts.set_current(variant)?;

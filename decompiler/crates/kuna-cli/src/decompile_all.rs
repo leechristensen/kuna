@@ -98,6 +98,9 @@ pub(crate) struct Args {
     /// loads through this struct honors them; only the surfaces that parse the
     /// flag can be non-empty.
     pub(crate) func_decls: Vec<crate::funcdecl::FuncDecl>,
+    /// `--symbols FILE`: Borland linker names and what they do not encode, bound as
+    /// each function's prototype right after the declarations ([`crate::kuna_borlandsyms`]).
+    pub(crate) symbols: Option<String>,
     /// `--assert <directive> | @FILE` (repeatable): the caller-supplied
     /// assertions, installed by [`load_program`] before the analysis commit for
     /// the image-scoped `bytes` and right after it for the program-scoped rest,
@@ -177,6 +180,7 @@ impl Args {
             max_fn_memory: Some(0),
             options: Vec::new(),
             func_decls: Vec::new(),
+            symbols: None,
             assertions: Vec::new(),
             assert_strict: false,
             slice: None,
@@ -1052,6 +1056,7 @@ pub(crate) fn pool_config<'a>(
         options: &args.options,
         jump_assertions: &args.assertions,
         func_decls: args.func_decls.iter().map(crate::funcdecl::FuncDecl::flag_value).collect(),
+        symbols: args.symbols.as_deref(),
         no_vars: args.no_vars,
         want_proto,
         want_provenance,
@@ -1893,6 +1898,10 @@ fn load_program_with_rust_profiles(
     // AFTER the commit: a caller-declared boundary is an assertion that outranks
     // whatever discovery decided about the same address.
     crate::funcdecl::apply(&mut prog, &args.func_decls)?;
+    if let Some(path) = &args.symbols {
+        let table = crate::kuna_borlandsyms::read(path)?;
+        crate::kuna_borlandsyms::apply(&mut prog, &table);
+    }
     // The `--assert` plane, same slot and for the same reason: a caller-declared
     // fact outranks whatever discovery decided about it. The program-scoped
     // directives take effect here; the function- and symbol-scoped ones are
@@ -3021,6 +3030,7 @@ pub(crate) fn parse_args_with_filters(
     let mut max_fn_memory: Option<u64> = None;
     let mut options: Vec<(String, String)> = Vec::new();
     let mut func_decls: Vec<crate::funcdecl::FuncDecl> = Vec::new();
+    let mut symbols: Option<String> = None;
     let mut assertions: Vec<kuna_console::assertions::Directive> = Vec::new();
     let mut assert_strict = false;
     let mut types: Vec<String> = Vec::new();
@@ -3088,6 +3098,7 @@ pub(crate) fn parse_args_with_filters(
                 let v = take(argv, &mut i, "--define-function")?;
                 func_decls.extend(crate::funcdecl::parse_flag(&v)?);
             }
+            "--symbols" => symbols = Some(take(argv, &mut i, "--symbols")?),
             "--assert" => {
                 let v = take(argv, &mut i, "--assert")?;
                 assertions.extend(crate::assertdecl::parse_flag(&v)?);
@@ -3395,6 +3406,7 @@ pub(crate) fn parse_args_with_filters(
             max_fn_memory,
             options,
             func_decls,
+            symbols,
             assertions,
             assert_strict,
             slice,
