@@ -23,7 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 # Borland C++ name parsing for `signatures --symbols`; kept out of the crates the browser build links.
-borlandunmangler = { path = "../../../../borlandunmangler" }
+borlandunmangler = { path = "../../../../borlandunmangler", default-features = false }
 tempfile = "3.27"
 
 [features]
