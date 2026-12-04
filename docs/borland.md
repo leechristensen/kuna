@@ -46,14 +46,13 @@ signatures and function starts:
    on parameters, members and returned objects and need the class carried across
    functions.
 
-   Related work: PR #2001 (open) types Itanium classes from the vtable graph,
-   laying each class out from the loads and stores its own members make through
-   `this` and sizing it from `operator delete(this, N)`, so it never conflicts
-   with `structsynth`; it leaves multiple and virtual inheritance alone. Issue
-   #1970 (open) asks for MSVC class recovery without RTTI and refers to a
+   Related work: PR #2001 (merged 2026-12-02) types Itanium classes from the
+   vtable graph, laying each class out from the loads and stores its own members
+   make through `this` and sizing it from `operator delete(this, N)`, so it never
+   conflicts with `structsynth`; it leaves multiple and virtual inheritance alone.
+   Issue #1970 (open) asks for MSVC class recovery without RTTI and refers to a
    `kuna_msvcclasses` pass on a fork. The plan here is to port #2001's design to
-   `borlandrtti` once it merges, sizing each class from its descriptor's
-   `tpSize` and covering the second-base tables Borland emits, then to propose
+   `borlandrtti`, sizing each class from its descriptor's `tpSize` and covering the second-base tables Borland emits, then to propose
    one class model shared by the three passes before carrying object classes
    across functions (a constructor's vptr store, `new` sites, `__DynamicCast`
    targets).
