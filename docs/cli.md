@@ -4799,13 +4799,16 @@ know (the extent matters: flow following stops there). `--option`, `--mode`,
 | `--max-iter N` | Data-flow iterations, 1 to 64 (default 3: a varnode's hash reaches three steps up its expression tree). |
 | `--debug` | Each feature with its origin (below). |
 | `--symbols FILE` | Borland prototypes by address (below); each signed function is lifted under its own declared prototype and each call to a declared callee passes exactly its declared arguments. |
+| `--context N` | Also each function's call edges and N context vectors hashed from the functions around it (0 to 2; default 0). Needs a container image, not `--raw-image`. |
 | `-o FILE` | Write the document there instead of stdout. |
 
 The document is one JSON object with one function per line:
 
 ```
-{schemaVersion: 1, settings, maxIter, loadSeconds, seconds, failed, symbols?,
- functions: [{name, address, count, features: [[hash, count]..], debug?, error, seconds}]}
+{schemaVersion: 1, settings, maxIter, loadSeconds, seconds, failed,
+ context?, graphSeconds?, neighbours?, neighbourSeconds?, symbols?,
+ functions: [{name, address, count, features: [[hash, count]..], debug?, error, seconds,
+              callees?, callers?, contextCount?, context?}]}
 ```
 
 `symbols` (with `--symbols`) says what the file bound: `declared` prototypes,
@@ -4856,6 +4859,31 @@ continues. With `--debug`, `debug` lists every feature, sorted by hash, as
 | `varnode` | One value the function computes. `op` is its defining op: `address`, p-code `opcode` (`INT_ADD`, `LOAD`, `CALL`, ...) and `text`, the expression rendered one step deeper than the hash reaches (`LOAD( (EAX + 0x1c) ) + 0xb4`, `CALL 0x0059fd64( .. )`; a load narrower than 4 bytes is `LOAD:1( .. )`). `inputs` are the hashes of the varnode features its op reads, through COPY, CAST and INDIRECT: a feature whose inputs another vector also holds is where a difference between the two starts, not one it inherits. |
 | `block` | A basic block. Without `op`, the block alone: its in- and out-degree, its neighbours' and the true/false sense of the edges into it, and its calls. With `op`, one root op of the block (CALL, CALLIND, CALLOTHER, STORE, CBRANCH, BRANCHIND, RETURN) hashed with its inputs and with `prev`, the root op before it. `block` gives `start`, `stop`, `in`, `out` and its `roots`. |
 | `copy` | The stand-alone COPYs of a block (values copied into a global or an output without being computed). |
+
+**Call context (`--context N`).** BSim's vector sees a call only as a call, so
+two functions with one body that call different things look the same. With
+`--context N` each function also gets:
+
+- `callees` and `callers`: `{address, name, kind, import?}`, `kind` being `call`,
+  `jump` (a tail call) or `data` (the address handed on). These are the edges
+  `decompile-graph` writes. An import reached through a `jmp [slot]` veneer, or
+  its slot, has `import`, the imported name.
+- `context`: one vector per hop, `[[hash, count]..]` each, with `contextCount`
+  the total of each. Hop 1 has one feature per edge: the edge's direction and kind
+  hashed with the other end's digest, which is a hash of its BSim vector (an
+  import's is its name). Hop 2 hashes the same edges with each neighbour's hop-1
+  digest, so it sees two hops out. A function whose pipeline failed is one fixed
+  digest. Hop 1 does not depend on N.
+
+Neither depends on addresses: a callee that moved but computes the same keeps its
+digest. The neighbours a run needs are signed too (`neighbours` counts the ones
+outside the selection), and the call graph takes one walk of the image
+(`graphSeconds`, about 3 s on a 3.5 MB PE). Compare context vectors by overlap,
+not equality, and weigh hop 2 below hop 1. On two releases of one 3.5 MB Borland
+C++ application, matching each function to the one with the same BSim vector,
+one to one, paired 6,353; adding the hop-1 vector paired 7,601. Resolving the
+functions that share a BSim vector by context overlap added 1,931 (hop 1) or
+1,992 (hops 1 and 2), 99.8% of them in the same link order in both releases.
 
 The surface is observational — it adds no analysis facts and changes no other
 output — so it has no option row.

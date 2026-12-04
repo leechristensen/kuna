@@ -4,7 +4,7 @@
 //!   kuna signatures <binary> [--settings N] [--max-iter N] [--debug] [-o FILE]
 //!                   [--addr 0xVMA|@FILE].. [--functions a,b,..]
 //!                   [--define-function S[-E][=N]|@FILE].. [--option N V]..
-//!                   [--symbols FILE]
+//!                   [--symbols FILE] [--context N]
 //!                   [--raw-image --target T --base VMA] [--mode ..]
 //! ```
 //!
@@ -20,13 +20,18 @@
 //! prototypes `--symbols` states are the caller's) and changes no other
 //! surface, so it has no option row. Schema: `docs/cli.md`.
 
+use std::collections::BTreeMap;
 use std::time::Instant;
 
-use kuna_console::engine::FunctionEntry;
-use kuna_decomp::kuna_sigorigin::{self, BlockOrigin, FeatureOrigin, OpOrigin};
+use kuna_base::address::Address;
+use kuna_base::error::KunaResult;
+use kuna_console::engine::{ConsoleProgram, FunctionEntry};
+use kuna_decomp::kuna_sigorigin::{self, BlockOrigin, FeatureOrigin, OpOrigin, SignatureReport};
 use kuna_decomp::signature::GraphSigManager;
 
+use crate::callgraph::CallGraph;
 use crate::decompile_all::{load_program, parse_args, resolve_targets, DriverDefaults};
+use crate::kuna_sigcontext::{self, Edge, Neighbourhood};
 use crate::jsonfmt::{dumps_compact, Json};
 
 const SCHEMA_VERSION: u64 = 1;
@@ -38,6 +43,7 @@ struct Own {
     settings: u32,
     maxiter: Option<i32>,
     debug: bool,
+    context: usize,
     output: Option<String>,
 }
 
@@ -61,7 +67,7 @@ fn parse_number(text: &str, flag: &str) -> Result<u64, String> {
 }
 
 fn split_args(argv: &[String]) -> Result<Option<(Own, Vec<String>)>, String> {
-    let mut own = Own { settings: DEFAULT_SETTINGS, maxiter: None, debug: false, output: None };
+    let mut own = Own { settings: DEFAULT_SETTINGS, maxiter: None, debug: false, context: 0, output: None };
     let mut rest = Vec::new();
     let mut i = 0;
     while i < argv.len() {
@@ -87,6 +93,14 @@ fn split_args(argv: &[String]) -> Result<Option<(Own, Vec<String>)>, String> {
                 own.maxiter = Some(n as i32);
             }
             "--debug" => own.debug = true,
+            "--context" => {
+                let v = crate::args::take_value(argv, &mut i, a)?;
+                let n = parse_number(&v, a)?;
+                if n > kuna_sigcontext::MAX_HOPS as u64 {
+                    return Err(format!("invalid --context {v}: 0 to {}", kuna_sigcontext::MAX_HOPS));
+                }
+                own.context = n as usize;
+            }
             "-o" | "--output" => own.output = Some(crate::args::take_value(argv, &mut i, a)?),
             "--addr" => {
                 let v = crate::args::take_value(argv, &mut i, a)?;
@@ -117,34 +131,69 @@ fn split_args(argv: &[String]) -> Result<Option<(Own, Vec<String>)>, String> {
     Ok(Some((own, rest)))
 }
 
+fn sign(
+    prog: &mut ConsoleProgram,
+    own: &Own,
+    name: &str,
+    addr: &Address,
+    debug: bool,
+) -> KunaResult<SignatureReport> {
+    let declared = prog.declared_extent(addr.get_offset());
+    let arch = prog.arch_mut();
+    let _load = arch.load_scope();
+    let fd = kuna_decomp::decompile_drive::run_named_pipeline_variant(
+        arch,
+        name,
+        addr.clone(),
+        declared,
+        "normalize",
+    )?;
+    kuna_sigorigin::sign_function(prog.arch(), &fd, own.settings, own.maxiter, debug)
+}
+
+fn vector_json(vector: &[(u32, u32)]) -> Json {
+    Json::Array(vector.iter().map(|(h, n)| Json::Array(vec![hex32(*h), num(*n as u64)])).collect())
+}
+
+fn edges_json(n: &Neighbourhood, names: &BTreeMap<u64, String>, edges: &[Edge]) -> Json {
+    Json::Array(
+        edges
+            .iter()
+            .map(|e| {
+                let mut row = vec![
+                    ("address".to_string(), hex(e.address)),
+                    ("name".to_string(), names.get(&e.address).map_or(Json::Null, |s| Json::Str(s.clone()))),
+                    ("kind".to_string(), Json::Str(e.kind.as_str().into())),
+                ];
+                if let Some(import) = n.import(e.address) {
+                    row.push(("import".into(), Json::Str(import.to_string())));
+                }
+                Json::Object(row)
+            })
+            .collect(),
+    )
+}
+
 fn run_inner(argv: &[String]) -> Result<i32, String> {
     let Some((own, rest)) = split_args(argv)? else {
         return Ok(0);
     };
     let args = parse_args(&rest, "signatures")?;
+    if own.context > 0 && args.raw_image {
+        return Err("--context needs a container image: the call graph is not built for --raw-image".into());
+    }
     let started = Instant::now();
     let mut prog = load_program(&args, DriverDefaults::Decompile)?;
     let bound = crate::kuna_borlandsyms::last_report();
     let load_seconds = started.elapsed().as_secs_f64();
     let targets = resolve_targets(&prog, &args)?;
-    let mut rows: Vec<String> = Vec::with_capacity(targets.len());
+    let mut rows: Vec<Vec<(String, Json)>> = Vec::with_capacity(targets.len());
+    let mut vectors: BTreeMap<u64, Vec<(u32, u32)>> = BTreeMap::new();
     let mut failed = 0usize;
-    for FunctionEntry { name, addr, .. } in targets {
+    for FunctionEntry { name, addr, .. } in &targets {
         let t0 = Instant::now();
         let byte_address = addr.get_offset();
-        let declared = prog.declared_extent(byte_address);
-        let arch = prog.arch_mut();
-        let _load = arch.load_scope();
-        let fd = kuna_decomp::decompile_drive::run_named_pipeline_variant(
-            arch,
-            &name,
-            addr.clone(),
-            declared,
-            "normalize",
-        );
-        let report = fd.and_then(|fd| {
-            kuna_sigorigin::sign_function(prog.arch(), &fd, own.settings, own.maxiter, own.debug)
-        });
+        let report = sign(&mut prog, &own, name, addr, own.debug);
         let seconds = t0.elapsed().as_secs_f64();
         let mut row = vec![
             ("name".to_string(), Json::Str(name.clone())),
@@ -154,16 +203,7 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
             Ok(report) => {
                 let total: u32 = report.vector.iter().map(|(_, n)| n).sum();
                 row.push(("count".into(), num(total as u64)));
-                row.push((
-                    "features".into(),
-                    Json::Array(
-                        report
-                            .vector
-                            .iter()
-                            .map(|(h, n)| Json::Array(vec![hex32(*h), num(*n as u64)]))
-                            .collect(),
-                    ),
-                ));
+                row.push(("features".into(), vector_json(&report.vector)));
                 if own.debug {
                     row.push((
                         "debug".into(),
@@ -171,6 +211,7 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
                     ));
                 }
                 row.push(("error".into(), Json::Null));
+                vectors.insert(byte_address, report.vector);
             }
             Err(error) => {
                 failed += 1;
@@ -180,7 +221,52 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
             }
         }
         row.push(("seconds".into(), Json::Number(format!("{seconds:.4}"))));
-        rows.push(dumps_compact(&Json::Object(row)));
+        rows.push(row);
+    }
+    let mut context_head: Vec<(String, Json)> = Vec::new();
+    if own.context > 0 {
+        let t0 = Instant::now();
+        let graph = CallGraph::load(&prog, &args.binary, args.slice_pref(), false)?;
+        let entries: BTreeMap<u64, FunctionEntry> = prog
+            .function_entries_canonical()
+            .into_iter()
+            .map(|e| (e.addr.get_offset(), e))
+            .collect();
+        let names: BTreeMap<u64, String> = entries.iter().map(|(&a, e)| (a, e.name.clone())).collect();
+        let nb = Neighbourhood::build(&prog, &graph, &names);
+        let graph_seconds = t0.elapsed().as_secs_f64();
+        let addresses: Vec<u64> = targets.iter().map(|e| e.addr.get_offset()).collect();
+        let dist = nb.within(&addresses, own.context);
+        let t1 = Instant::now();
+        let mut signed = 0usize;
+        for f in kuna_sigcontext::to_sign(&nb, &dist) {
+            if vectors.contains_key(&f) || addresses.contains(&f) {
+                continue;
+            }
+            let Some(entry) = entries.get(&f) else { continue };
+            signed += 1;
+            if let Ok(report) = sign(&mut prog, &own, &entry.name, &entry.addr, false) {
+                vectors.insert(f, report.vector);
+            }
+        }
+        let neighbour_seconds = t1.elapsed().as_secs_f64();
+        let context = nb.context(&dist, &vectors, own.context);
+        for (row, &f) in rows.iter_mut().zip(&addresses) {
+            let rounds = context.get(&f).map_or(&[][..], Vec::as_slice);
+            row.push(("callees".into(), edges_json(&nb, &names, nb.callees(f))));
+            row.push(("callers".into(), edges_json(&nb, &names, nb.callers(f))));
+            row.push((
+                "contextCount".into(),
+                Json::Array(rounds.iter().map(|r| num(r.iter().map(|(_, n)| *n as u64).sum())).collect()),
+            ));
+            row.push(("context".into(), Json::Array(rounds.iter().map(|r| vector_json(r)).collect())));
+        }
+        context_head = vec![
+            ("context".into(), num(own.context as u64)),
+            ("graphSeconds".into(), Json::Number(format!("{graph_seconds:.4}"))),
+            ("neighbours".into(), num(signed as u64)),
+            ("neighbourSeconds".into(), Json::Number(format!("{neighbour_seconds:.4}"))),
+        ];
     }
     let mut head: Vec<(String, Json)> = vec![
         ("schemaVersion".into(), num(SCHEMA_VERSION)),
@@ -190,9 +276,11 @@ fn run_inner(argv: &[String]) -> Result<i32, String> {
         ("seconds".into(), Json::Number(format!("{:.4}", started.elapsed().as_secs_f64()))),
         ("failed".into(), num(failed as u64)),
     ];
+    head.extend(context_head);
     if let Some(report) = &bound {
         head.push(("symbols".into(), report.json()));
     }
+    let rows: Vec<String> = rows.into_iter().map(|r| dumps_compact(&Json::Object(r))).collect();
     let head = Json::Object(head);
     let head = dumps_compact(&head);
     let mut text = String::with_capacity(rows.iter().map(String::len).sum::<usize>() + 64);
@@ -268,7 +356,7 @@ fn usage() {
         "usage: kuna signatures <binary> [--settings N] [--max-iter N] [--debug] [-o FILE]\n\
          \x20                      [--addr 0xVMA|@FILE].. [--functions a,b,..]\n\
          \x20                      [--define-function S[-E][=N]|@FILE].. [--option N V]..\n\
-         \x20                      [--symbols FILE]\n\
+         \x20                      [--symbols FILE] [--context N]\n\
          \x20                      [--mode auto|reliable|aggressive|fast]\n\
          \x20                      [--raw-image --target T --base VMA]\n\
          \n\
@@ -286,6 +374,9 @@ fn usage() {
          --debug        each feature with its kind (varnode, block, copy), its hash and\n\
          \x20              its origin: the defining op's address, opcode and expression;\n\
          \x20              a block's range, degree and root ops.\n\
+         --context N    also each function's callees and callers and a context\n\
+         \x20              vector hashed from what they compute, N hops out (0 to 2;\n\
+         \x20              default 0); `features` stays BSim's.\n\
          --addr @FILE   one address per whitespace-separated word of FILE.\n\
          --symbols FILE Borland prototypes by address: a linker name per line and\n\
          \x20              ret=, this=, conv=, args= (docs/cli.md); callers and the\n\

@@ -26,6 +26,7 @@ mod jobs;
 mod jsonfmt;
 mod kuna_allocrelease;
 mod kuna_borlandsyms;
+mod kuna_sigcontext;
 mod limits;
 mod loadtime;
 mod optname;

@@ -147,3 +147,38 @@ fn symbols_bind_borland_prototypes() {
     assert_eq!(doc["symbols"]["declared"], 3, "{doc}");
     assert_eq!(doc["symbols"]["skipped"]["a member whose implicit this is not stated"], 1, "{doc}");
 }
+
+/// `--context`: the edges of a Borland function that calls three Windows imports
+/// through `jmp [slot]` veneers, and a context vector beside an unchanged BSim one.
+#[test]
+fn context_lists_edges_and_keeps_features() {
+    let image = common::fixture("borlandimports_bcc32.exe");
+    let image = image.as_str();
+    let run = |extra: &[&str]| -> Value {
+        let mut args = vec!["signatures", image, "--addr", "0x401108"];
+        args.extend_from_slice(extra);
+        let (stdout, stderr, code) = common::run_kuna(&args);
+        assert_eq!(code, 0, "{stderr}");
+        serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{e}: {stdout}"))
+    };
+    let plain = run(&[]);
+    assert!(plain["functions"][0].get("context").is_none(), "{plain}");
+    let doc = run(&["--context", "1"]);
+    assert_eq!(doc["context"], 1);
+    let f = &doc["functions"][0];
+    assert_eq!(f["features"], plain["functions"][0]["features"], "BSim's vector is unchanged");
+    let imports: Vec<&str> =
+        f["callees"].as_array().unwrap().iter().map(|e| e["import"].as_str().unwrap_or("")).collect();
+    assert_eq!(imports, ["lstrlenA", "MessageBoxA", "SetWindowTextA"], "{f}");
+    let callers = f["callers"].as_array().unwrap();
+    assert!(!callers.is_empty() && callers.iter().all(|e| e["kind"] == "call"), "{f}");
+    let degree = (imports.len() + callers.len()) as u64;
+    assert_eq!(f["contextCount"], serde_json::json!([degree]), "one feature per neighbour");
+    let two = run(&["--context", "2"]);
+    let two = &two["functions"][0];
+    assert_eq!(two["contextCount"], serde_json::json!([degree, degree]));
+    assert_eq!(two["context"][0], f["context"][0], "the first hop does not depend on N");
+    let (_, stderr, code) = common::run_kuna(&["signatures", image, "--context", "3"]);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("0 to 2"), "{stderr}");
+}

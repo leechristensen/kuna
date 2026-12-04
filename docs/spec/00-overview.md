@@ -4257,6 +4257,18 @@ late (an un-ported seam in structuring or emission) still signs; a failure insid
 BSim's: a function of a few instructions has few features, most of them common,
 and an equal vector there says little.
 
+`--context N` (`decompiler/crates/kuna-cli/src/kuna_sigcontext.rs`) adds what the
+vector leaves out, the functions at the other end of each call. The edges are the
+call graph's (`CallGraph::callees_of` over every inventory function, and its
+reverse). A function's digest is a hash of its BSim vector. An import, reached
+through its pointer slot or through a `jmp [slot]` veneer that hashes like every
+other veneer, is its name instead, and the walk does not go through it. Hop `k`
+hashes each edge's direction (callee or caller), kind (call, jump, data) and `k`
+with the neighbour's hop `k - 1` digest; those hashes are hop `k`'s vector, and
+they fold into the function's hop `k` digest (Weisfeiler-Lehman refinement). The
+functions within N hops of the selection are signed for it. BSim's `features`
+are unchanged, so the base vector stays comparable with Ghidra's.
+
 A reduced pipeline runs under the prototype the database holds for the function,
 as the full drive does and as upstream's signing does (its `Funcdata` takes the
 function symbol's prototype): the pieces parked on the function's own symbol are
