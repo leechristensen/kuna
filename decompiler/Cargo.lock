@@ -41,6 +41,7 @@ dependencies = [
 [[package]]
 name = "borlandunmangler"
 version = "0.1.0"
+source = "git+https://github.com/leechristensen/borlandunmangler.git?rev=54dd9b14355f6a31d2e4a2c901e0e5776ce83a30#54dd9b14355f6a31d2e4a2c901e0e5776ce83a30"
 dependencies = [
  "serde",
  "serde_json",

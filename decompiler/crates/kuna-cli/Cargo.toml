@@ -27,7 +27,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 md-5 = "0.11"
 sha2 = "0.11"
 # Borland C++ name parsing for `signatures --symbols`; kept out of the crates the browser build links.
-borlandunmangler = { path = "../../../../borlandunmangler", default-features = false }
+borlandunmangler = { git = "https://github.com/leechristensen/borlandunmangler.git", rev = "54dd9b14355f6a31d2e4a2c901e0e5776ce83a30", default-features = false }
 similar = "2.7"
 tempfile = "3.27"
 
