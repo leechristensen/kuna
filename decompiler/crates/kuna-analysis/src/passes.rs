@@ -1182,7 +1182,7 @@ pub fn run_listing_consumers_replaying_observed(
                             let mut checked = crate::aif::kuna_entrychecks::run(
                                 &listing, Some(&original), arch, translate,
                                 std::rc::Rc::clone(code_space), pointers, bracket(listing.exec_ranges()),
-                                Some(&memo),
+                                Some(&memo), None,
                             );
                             drop(probe);
                             checked.entries.retain(|root| !rejected.contains(root));
@@ -1361,12 +1361,21 @@ pub fn run_listing_consumers_replaying_observed(
     // is checked before this speculative work; the output keeps the `aif` id for
     // the defensive commit gate. A no-op (empty `entries`) when there is no code
     // space.
+    // (kuna `borlandcode`) The data a Borland-linked PE32 keeps in its code
+    // segment: the gap walk decodes nothing through it, and no entry is in it.
+    let code_data = (arch.analysis_listing && arch.analysis_borlandcode)
+        .then(|| crate::entry::kuna_borlandcode::CodeData::read(bytes))
+        .flatten()
+        .map(|mut data| {
+            data.note_listing(&listing);
+            std::cell::RefCell::new(data)
+        });
     if arch.analysis_listing && arch.analysis_aif.enabled() {
         if let Some(code_space) = arch.manage().get_default_code_space() {
             let mut aif_out = AnalysisOutput::default();
             let checked = frame_aif.unwrap_or_else(|| crate::aif::kuna_entrychecks::run(
                 &listing, None, arch, translate, std::rc::Rc::clone(code_space), ptrentry_out.clone(),
-                bracket(listing.exec_ranges()), None,
+                bracket(listing.exec_ranges()), None, code_data.as_ref(),
             ));
             let bodies = crate::entry::sized_function_bodies(&file);
             aif_out.entries = checked.entries;
@@ -1521,14 +1530,19 @@ pub fn run_listing_consumers_replaying_observed(
     // (kuna) On a Borland-linked PE32 the relocation table names the switch case
     // labels directly: an entry any oracle proposed on one, that no image-reading
     // oracle vouches for and nothing calls, is the dispatching function's code.
-    // A type descriptor's bytes, which the parse bounds exactly, hold no entry either.
+    // A type descriptor's bytes, which the parse bounds exactly, hold no entry
+    // either, nor does the data of the code segment (its tables and constant pools).
     if arch.analysis_listing && arch.analysis_borlandcode {
         let labels = crate::entry::kuna_borlandcode::case_labels(bytes);
         let records: std::collections::BTreeMap<u64, u64> = crate::entry::kuna_borlandcode::BorlandImage::read(bytes)
             .map(|img| crate::rtti::kuna_borlandrtti::descriptors(&img).values().map(|d| (d.addr, d.end)).collect())
             .unwrap_or_default();
-        let in_record = |e: u64| records.range(..=e).next_back().is_some_and(|(_, &end)| e < end);
-        if !labels.is_empty() || !records.is_empty() {
+        let code_data = code_data.map(std::cell::RefCell::into_inner);
+        let in_record = |e: u64| {
+            records.range(..=e).next_back().is_some_and(|(_, &end)| e < end)
+                || code_data.as_ref().is_some_and(|data| data.contains(e))
+        };
+        if !labels.is_empty() || !records.is_empty() || code_data.is_some() {
             let proposed = committed_entries
                 .iter()
                 .chain(listing.functions().map(|(vma, _)| vma))

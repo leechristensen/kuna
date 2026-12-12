@@ -7677,7 +7677,25 @@ operands four bytes apart, so a run of two or more adjacent relocated words insi
 an executable section is such a table (`kuna_borlandcode.rs (case_labels)`). An
 entry any oracle proposed on one of its targets, that no image-reading oracle
 vouches for and nothing calls, is dropped at the end of the Listing consumers as
-the dispatching function's code. Measured on a 3.5 MB Borland C++ 5.02 application
+the dispatching function's code. Third, the code segment holds data the gap walk
+(`aif`) must not decode (`kuna_borlandcode.rs (CodeData)`): the switch tables, which
+Borland places right after the indirect jump that dispatches through them, and each
+function's float and double constants, which it places after the function's last
+instruction, padded to a multiple of 4, before the next function. A relocated word
+inside an instruction names code when it is an immediate (`push offset f`) and a
+constant when it is the displacement of a memory operand the instruction reads
+(`fld double ptr [0x4011f4]`), as wide as the operand (4, 8 or 10 bytes for x87, the
+operand size otherwise); a store there is code patching its own operands, and a
+read of bytes already decoded as instructions is not a constant either. The tables
+are known from the relocations alone; the constants are noted from every walked
+instruction before the gap walk, from a straight-line sweep of each case label, and
+from each body the gap walk decodes, as it goes. No gap-walk decode starts in or
+runs into that data (`decompiler/crates/kuna-analysis/src/analyzers/aif/mod.rs (GapDecoder::probe)`), and the first byte after a
+pool, where the next function starts, is probed on its validity alone, a body under
+the three-instruction floor included when it runs straight to a return
+(`decompiler/crates/kuna-analysis/src/analyzers/aif/mod.rs (short_return)`). An entry any oracle proposed inside the data is dropped
+with the case labels. On the measured application this removed 231 of the 233 starts
+kuna put inside a compiled function's pool or table and found 67 more true starts. Measured on a 3.5 MB Borland C++ 5.02 application
 against 15,020 function starts its matching source attests: `reliable` recall
 rose from 80.2% to 96.8% and the false starts that are neither import nor
 this-adjusting thunks fell from 2,687 to 1,340; `fast` recall rose from 4.6% to

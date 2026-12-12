@@ -56,7 +56,7 @@ pub(crate) fn prior_inventory(
             Vec::new()
         };
         let checked = super::kuna_entrychecks::run(
-            base, None, arch, translate, Rc::clone(code_space), pointers, bracket, Some(memo),
+            base, None, arch, translate, Rc::clone(code_space), pointers, bracket, Some(memo), None,
         );
         entries.extend(checked.entries);
         entries.extend(checked.pool_entries);

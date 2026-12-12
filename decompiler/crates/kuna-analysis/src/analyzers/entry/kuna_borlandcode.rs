@@ -127,13 +127,13 @@ pub fn code_pointers(bytes: &[u8]) -> Vec<u64> {
     out.into_iter().collect()
 }
 
-/// The switch case labels of a Borland-linked PE32; empty on any other image.
-pub fn case_labels(bytes: &[u8]) -> BTreeSet<u64> {
-    let mut labels = BTreeSet::new();
+/// The relocated words of a Borland-linked PE32 that sit in an executable
+/// section and name an address in one, by site; `None` on any other image.
+fn code_slots(bytes: &[u8]) -> Option<BTreeMap<u64, u64>> {
     if !crate::loader::kuna_borlandpe::is_borland_pe(bytes) {
-        return labels;
+        return None;
     }
-    let Ok(pe) = PeFile32::parse(bytes) else { return labels };
+    let pe = PeFile32::parse(bytes).ok()?;
     let base = pe.relative_address_base();
     let execs = exec_sections(&pe);
     let in_exec = |va: u64| execs.iter().any(|&(lo, hi, _)| va >= lo && va < hi);
@@ -144,12 +144,192 @@ pub fn case_labels(bytes: &[u8]) -> BTreeSet<u64> {
             slots.insert(site, value);
         }
     });
-    for (&site, &value) in &slots {
-        if slots.contains_key(&(site + 4)) || site.checked_sub(4).is_some_and(|prev| slots.contains_key(&prev)) {
-            labels.insert(value);
+    Some(slots)
+}
+
+/// Whether the relocated word at `site` is one of a run of two or more: a table.
+fn in_table(slots: &BTreeMap<u64, u64>, site: u64) -> bool {
+    slots.contains_key(&(site + 4)) || site.checked_sub(4).is_some_and(|prev| slots.contains_key(&prev))
+}
+
+/// The switch case labels of a Borland-linked PE32; empty on any other image.
+pub fn case_labels(bytes: &[u8]) -> BTreeSet<u64> {
+    let Some(slots) = code_slots(bytes) else { return BTreeSet::new() };
+    slots.iter().filter(|&(&site, _)| in_table(&slots, site)).map(|(_, &value)| value).collect()
+}
+
+/// The data a Borland-linked PE32 keeps in its code segment: switch tables,
+/// which follow the indirect jump that dispatches through them, and the
+/// constants a function reads through a relocated memory operand (its float
+/// and double pool, after its last instruction and up to the next multiple of
+/// 4, where the following function starts).
+///
+/// A relocated word inside an instruction names code when it is an immediate
+/// (`push offset f`) and data when it is the displacement of a memory operand
+/// (`fld double ptr [0x4011f4]`), as wide as the operand reads. The tables
+/// are known from the relocations alone; a pool is known once the instruction
+/// holding its operand is decoded, so the readers [`note`](Self::note) every
+/// instruction they decode.
+pub struct CodeData {
+    slots: BTreeMap<u64, u64>,
+    ranges: BTreeMap<u64, u64>,
+    pool_ends: BTreeSet<u64>,
+}
+
+impl CodeData {
+    /// The tables of a Borland-linked PE32; `None` on any other image.
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let slots = code_slots(bytes)?;
+        let mut data = CodeData { slots: BTreeMap::new(), ranges: BTreeMap::new(), pool_ends: BTreeSet::new() };
+        for &site in slots.keys() {
+            if in_table(&slots, site) {
+                data.insert(site, site + 4);
+            }
+        }
+        data.slots = slots;
+        Some(data)
+    }
+
+    /// Record the constants the decoded instruction at `at` reads. A read of
+    /// bytes `is_code` says are instructions (code that patches its own
+    /// operands) is not a constant.
+    pub fn note(&mut self, at: u64, len: u32, mnemonic: &str, operands: &str, is_code: impl Fn(u64) -> bool) {
+        if len < 5 || mnemonic.eq_ignore_ascii_case("LEA") {
+            return;
+        }
+        let end = at + u64::from(len);
+        let reads: Vec<(u64, u64)> = self
+            .slots
+            .range(at + 1..end - 3)
+            .filter(|&(&site, &value)| !in_table(&self.slots, site) && !self.slots.contains_key(&value))
+            .filter_map(|(_, &value)| Some((value, memory_width(mnemonic, operands, value)?)))
+            .filter(|&(value, width)| !(value..value + width).any(&is_code))
+            .collect();
+        for (value, width) in reads {
+            let end = (value + width).next_multiple_of(4);
+            self.insert(value, end);
+            self.pool_ends.insert(end);
         }
     }
-    labels
+
+    /// Record the constants every instruction of `listing` that holds a
+    /// relocated word reads.
+    pub fn note_listing(&mut self, listing: &crate::listing::Listing) {
+        let sites: Vec<u64> = self.slots.keys().copied().collect();
+        for site in sites {
+            if let Some(insn) = instruction_holding(listing, site) {
+                self.note(insn.addr, insn.len, insn.mnemonic.as_str(), &insn.operands, |va| {
+                    instruction_holding(listing, va).is_some()
+                });
+            }
+        }
+    }
+
+    /// The switch case labels, the code the tables name.
+    pub fn labels(&self) -> Vec<u64> {
+        let mut labels: Vec<u64> =
+            self.slots.iter().filter(|&(&site, _)| in_table(&self.slots, site)).map(|(_, &v)| v).collect();
+        labels.sort_unstable();
+        labels.dedup();
+        labels
+    }
+
+    /// Whether any byte of `[lo, hi)` is data.
+    pub fn overlaps(&self, lo: u64, hi: u64) -> bool {
+        self.ranges.range(..hi).next_back().is_some_and(|(_, &end)| end > lo)
+    }
+
+    pub fn contains(&self, va: u64) -> bool {
+        self.overlaps(va, va + 1)
+    }
+
+    /// Whether a constant pool ends right before `va`: the next function starts there.
+    pub fn after_pool(&self, va: u64) -> bool {
+        self.pool_ends.contains(&va) && !self.contains(va)
+    }
+
+    fn insert(&mut self, mut lo: u64, mut hi: u64) {
+        while let Some((&start, &end)) = self.ranges.range(..=hi).next_back().filter(|(_, &end)| end >= lo) {
+            self.ranges.remove(&start);
+            lo = lo.min(start);
+            hi = hi.max(end);
+        }
+        self.ranges.insert(lo, hi);
+    }
+}
+
+/// The instruction of `listing` whose bytes hold `va`.
+fn instruction_holding(listing: &crate::listing::Listing, va: u64) -> Option<&crate::listing::Insn> {
+    (0..16)
+        .filter_map(|k| va.checked_sub(k))
+        .find_map(|at| listing.instruction_at(at))
+        .filter(|insn| va < insn.addr + u64::from(insn.len))
+}
+
+/// The width of the memory operand of `operands` whose address is `value`
+/// and that `mnemonic` reads (`FLD double ptr [0x4011f4]` is 8), or `None`
+/// when `value` is not the address of such an operand. A constant is only
+/// read: a store there is code patching its own operands.
+fn memory_width(mnemonic: &str, operands: &str, value: u64) -> Option<u64> {
+    let token = format!("0x{value:x}");
+    let count = operands.split(',').count();
+    for (index, operand) in operands.split(',').enumerate() {
+        let Some(open) = operand.find('[') else { continue };
+        let inside = &operand[open..];
+        let hit = inside.match_indices(&token).any(|(at, _)| {
+            !inside[at + token.len()..].starts_with(|c: char| c.is_ascii_hexdigit())
+        });
+        if !hit {
+            continue;
+        }
+        if writes(mnemonic, index, count) {
+            return None;
+        }
+        let Some(size) = operand[..open].trim_end().strip_suffix("ptr") else {
+            return operands.split(',').find_map(register_width);
+        };
+        let size = size.trim_end();
+        return Some(match size.rsplit(' ').next()? {
+            "byte" => 1,
+            "word" => 2,
+            "dword" | "float" => 4,
+            "qword" => 8,
+            "double" if size.ends_with("extended double") => 10,
+            "double" => 8,
+            "tword" => 10,
+            "xmmword" => 16,
+            _ => return None,
+        });
+    }
+    None
+}
+
+/// Whether x86 `mnemonic` writes its operand `index` of `count`: an x87 store,
+/// the destination of a two-operand instruction other than a compare, or the
+/// one operand of anything but a push, a multiply or divide, a jump or call,
+/// or an x87 load or arithmetic.
+fn writes(mnemonic: &str, index: usize, count: usize) -> bool {
+    let m = mnemonic.to_ascii_uppercase();
+    if ["FST", "FIST", "FNST", "FBSTP", "FSAVE", "FNSAVE"].iter().any(|p| m.starts_with(p)) {
+        return true;
+    }
+    match (index, count) {
+        (0, 1) => !(m.starts_with('F') || ["PUSH", "MUL", "IMUL", "DIV", "IDIV", "CALL", "JMP"].contains(&m.as_str())),
+        (0, _) => !["CMP", "TEST", "BT", "PUSH"].contains(&m.as_str()),
+        _ => false,
+    }
+}
+
+/// The width of a general register operand (`EAX` 4, `AX` 2, `AL` 1), for the
+/// `mov eax,[addr]` form that names no operand size.
+fn register_width(operand: &str) -> Option<u64> {
+    let reg = operand.trim();
+    match reg.len() {
+        3 if reg.starts_with('E') && reg.bytes().all(|c| c.is_ascii_uppercase()) => Some(4),
+        2 if ["AX", "BX", "CX", "DX", "SI", "DI", "BP", "SP"].contains(&reg) => Some(2),
+        2 if ["AL", "BL", "CL", "DL", "AH", "BH", "CH", "DH"].contains(&reg) => Some(1),
+        _ => None,
+    }
 }
 
 /// Whether `data[at..]` is a Borland type descriptor: an object size under 16 MiB,
@@ -224,6 +404,41 @@ mod tests {
     fn a_relocated_switch_table_names_its_case_labels() {
         let labels: Vec<u64> = case_labels(&fixture()).into_iter().filter(|&l| (0x401108..0x40118c).contains(&l)).collect();
         assert_eq!(labels, [0x40111a, 0x40113a, 0x401140, 0x401147, 0x40114e, 0x40115e, 0x40116b, 0x401174, 0x40117d]);
+    }
+
+    #[test]
+    fn a_memory_operand_names_a_constant_as_wide_as_it_reads() {
+        assert_eq!(memory_width("FLD", "double ptr [0x4011f4]", 0x4011f4), Some(8));
+        assert_eq!(memory_width("FMUL", "float ptr [0x401180]", 0x401180), Some(4));
+        assert_eq!(memory_width("FLD", "extended double ptr [0x401180]", 0x401180), Some(10));
+        assert_eq!(memory_width("MOV", "EAX,[0x401180]", 0x401180), Some(4));
+        assert_eq!(memory_width("FLD", "double ptr [EAX*0x8 + 0x401180]", 0x401180), Some(8));
+        assert_eq!(memory_width("PUSH", "0x401180", 0x401180), None);
+        assert_eq!(memory_width("MOV", "dword ptr [EAX + 0x4],0x401180", 0x401180), None);
+        assert_eq!(memory_width("FLD", "double ptr [0x4011804]", 0x401180), None);
+        assert_eq!(memory_width("MOV", "dword ptr [0x401180],EAX", 0x401180), None);
+        assert_eq!(memory_width("FSTP", "float ptr [0x401180]", 0x401180), None);
+        assert_eq!(memory_width("CMP", "dword ptr [0x401180],0x0", 0x401180), Some(4));
+    }
+
+    #[test]
+    fn a_pool_runs_to_the_next_multiple_of_4_and_the_next_function_follows() {
+        let mut data = CodeData { slots: BTreeMap::from([(0x401129, 0x401130)]), ranges: BTreeMap::new(), pool_ends: BTreeSet::new() };
+        data.note(0x401127, 6, "FLD", "double ptr [0x401130]", |_| false);
+        data.note(0x401140, 6, "FMUL", "float ptr [0x401130]", |_| false);
+        assert!(!data.contains(0x40112f) && data.contains(0x401130) && data.contains(0x401137));
+        assert!(!data.contains(0x401138) && data.after_pool(0x401138));
+        let mut patched = CodeData { slots: BTreeMap::from([(0x401129, 0x401130)]), ranges: BTreeMap::new(), pool_ends: BTreeSet::new() };
+        patched.note(0x401127, 6, "FLD", "double ptr [0x401130]", |va| va == 0x401131);
+        assert!(!patched.contains(0x401130));
+    }
+
+    #[test]
+    fn the_fixture_pools_are_data() {
+        let image = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/borlandpool_bcc32.exe")).unwrap();
+        let mut data = CodeData::read(&image).expect("a Borland image");
+        data.note(0x401127, 6, "FLD", "double ptr [0x401130]", |_| false);
+        assert!(data.contains(0x401130) && data.contains(0x401137) && data.after_pool(0x401138));
     }
 
     #[test]

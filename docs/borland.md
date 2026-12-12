@@ -13,7 +13,7 @@ normative descriptions are in the spec chapters it points to.
 | Windows API imports | chapter 01 (`win32sigs`) | Bound to `__stdcall` when the default model is not; Borland's `cw32*`/`cc32*` runtime DLLs are `__cdecl`. |
 | Callee model binding | chapter 04 (`protoorder`) | A callee resolved to `__stdcall` keeps it for its later callers in a whole-binary run. |
 | Float-only stack arguments | chapter 04 (`pushorder`) | Unused register holes ahead of float stack arguments are not parameters. |
-| `borlandcode` | chapter 01 §1.5 | Relocated code pointers become entries and walk roots; relocated `.text` tables name switch labels. |
+| `borlandcode` | chapter 01 §1.5 | Relocated code pointers become entries and walk roots; relocated `.text` tables name switch labels; the tables and the constant pools a relocated memory operand reads are data the gap walk does not decode, and the code after a pool is the next function. |
 | `borlandrtti` | chapter 01 (Borland RTTI) | Type descriptors name classes, vtables, virtual methods and destructors, and bound the descriptors' bytes. |
 | `gobool` (Borland arm) | chapter 04 | One-byte results and arguments set only in AL, DL or CL lose their stale upper bytes. |
 | `_ftol` helpers | chapter 01 (call fixups) | Borland's runtime `_ftol` and the `fistp dword` variant are read as casts. |
@@ -30,6 +30,16 @@ signatures and function starts:
 
 - exact parameter lists on a 397-function sample: 82.6% (23% under the Windows spec)
 - function-start recall: `reliable` 96.8%, `fast` 79%
+- function starts against the complete list (2026-12-12; the application's source now
+  compiles to its bytes, so every function's start and size is known: 15,068 starts in
+  `.text`): `kuna functions --mode reliable` lists 16,420 in 5.7 s; 14,704 of the 15,068
+  are found (97.6%). Of the 1,716 others, 1,040 are the entries of `add eax,imm; jmp`
+  thunk sets and 316 are import thunks and the like between functions (entries, rightly);
+  360 are inside a function, 226 of them in compiled C++ and 134 in assembly library
+  members. Where the start agrees, the extent is the function's own in 4,419, 1 to 3
+  bytes longer (the alignment padding) in 9,056, longer by more in 1,000 and shorter in
+  229. Before the constant pools were read as data (gap 9): 16,601 listed, 14,637
+  found, 608 inside a function (459 in compiled C++, 149 in library members).
 - calls rendered with no arguments: 3,436 of 46,144 (12,823 before the call fixes)
 - functions printing a `& 0xffffff00 |` byte mask: 99 (1,457 before)
 - `kuna signatures`: 200 functions in one process in 1.4 s (0.2 s load, median
@@ -111,3 +121,24 @@ signatures and function starts:
    layout's choice, and two functions computing the same thing could then differ in
    their features. Seen as stack-slot values inside the phis of one function whose
    only difference is a spilled pointer; not confirmed by an experiment.
+9. **Starts inside a function that are not pools or tables.** (Closed: a function's
+   constant pool was walked as code.) Borland puts a function's float and double
+   constants in `.text` after its last instruction, padded to a multiple of 4, and a
+   switch's address table right after the `jmp [reg*4+table]` that reads it; the gap
+   walk used to start functions inside both (0x4011f5, one byte into a double at
+   0x4011f4) and swallow the function that follows (0x4011fc). `borlandcode` now reads
+   each relocated word inside an instruction: an immediate names code, the displacement
+   of a memory operand the instruction reads names a constant as wide as the operand
+   (`kuna_borlandcode.rs (CodeData)`, chapter 01 §1.5). The gap walk decodes nothing
+   in or through that data and probes the byte after a pool as a function on its
+   validity alone. On the measured application the starts inside a compiled function's
+   pool or table fell from 233 to 2 and 67 more true starts are found, at the same
+   speed. What remains: 216 starts inside compiled functions that are neither (case
+   arms the walk reaches only through a table, functions with early returns), and
+   about 280 compiled functions not found, mostly under 16 bytes. Those looked at are
+   referenced by nothing (Borland keeps every function a unit defines, so each unit's
+   copy of an unnamed-namespace helper is in the image) or only by a function the gap
+   walk found, whose calls are not followed; they are one to three instructions, so
+   the gap walk refuses them (the three-instruction floor, a fingerprint fewer than
+   four known functions share), or the zero-valued constants before them that nothing
+   decoded reads as `0.0` are taken for zero fill.

@@ -1,0 +1,26 @@
+borlandpool_bcc32.exe -- the fixture for the constant pools Borland places in
+.text after a function (option borlandcode;
+decompiler/crates/kuna-cli/tests/borlandcode_cli.rs).
+
+What it is
+  A console PE32 that Borland C++ 5.02 built from borlandpool_bcc32.cpp with
+  -pr. Each function that uses a float or double constant reads it through a
+  relocated memory operand from the bytes right after its last instruction,
+  padded to a multiple of 4, and the next function starts after them. widen
+  and wrap are called by nothing. The static runtime (cw32.lib) is linked in.
+  No symbols; from the linker's map:
+    Shape::resize  0x401108
+    clockNow       0x40110c   (pool 0x401118: 1.0f)
+    elapsed        0x40111c   (pool 0x401130: 1e31, a double)
+    widen          0x401138
+    damp           0x401144   (pool 0x40117c .. 0x40118b: four floats)
+    wrap           0x40118c
+    main           0x401190
+
+How it was built (Borland C++ 5.02 under Wine)
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c borlandpool_bcc32.cpp
+  ilink32 -Tpe -ap -c -m -LC:\BC5\LIB c0x32.obj borlandpool_bcc32.obj, borlandpool_bcc32.exe, borlandpool_bcc32.map, import32.lib cw32.lib
+
+  sha256 25fde60c5eb599f059594094e14d34f1967a02b8815e5b97123d8904ccc8692e
+  (ilink32 stamps the time and leaves uninitialized buffer bytes in a few
+  headers, so a rebuild differs from this file in those bytes only.)

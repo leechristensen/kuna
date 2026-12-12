@@ -100,6 +100,7 @@
 //!   (`docs/history/analysis-port-buildplan.md` §1.3) is "build the sound substitute" — this
 //!   is that substitute, kept off by default.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -230,6 +231,8 @@ struct GapDecoder<'a> {
     worklist: Vec<u64>,
     linear_run: Option<LinearRun>,
     linear_events: VecDeque<RunEvent>,
+    /// (kuna `borlandcode`) Data in the code segment: nothing decodes through it.
+    code_data: Option<&'a RefCell<crate::entry::kuna_borlandcode::CodeData>>,
     #[cfg(test)]
     peak_cache_len: usize,
     #[cfg(test)]
@@ -298,6 +301,7 @@ impl<'a> GapDecoder<'a> {
             spare: None, frame_instructions: None, memo: None, full_capture: None, keep_ops: true,
             frame_probe: false, prologue_starts: None, straight_line: None, scratch: Decoded::default(), mnemonics: Vec::new(),
             visited: HashSet::new(), worklist: Vec::new(), linear_run: None, linear_events: VecDeque::new(),
+            code_data: None,
             #[cfg(test)]
             peak_cache_len: 0,
             #[cfg(test)]
@@ -320,9 +324,17 @@ impl<'a> GapDecoder<'a> {
         self.exec_ranges.iter().any(|&(lo, hi)| vma >= lo && vma < hi)
     }
 
-    /// Speculatively decode the instruction at `vma`. `None` if out of range or
-    /// undecodable. Caches the result (good or bad).
+    /// Speculatively decode the instruction at `vma`. `None` if out of range,
+    /// undecodable or reaching into data. Caches the result (good or bad).
     fn probe(&mut self, vma: u64) -> Option<Rc<ProbedInsn>> {
+        let Some(data) = self.code_data else { return self.probe_code(vma) };
+        if data.borrow().contains(vma) {
+            return None;
+        }
+        self.probe_code(vma).filter(|insn| !data.borrow().overlaps(vma, vma + u64::from(insn.len)))
+    }
+
+    fn probe_code(&mut self, vma: u64) -> Option<Rc<ProbedInsn>> {
         let current = |insn: &Rc<ProbedInsn>| insn.reusable.as_ref().is_some_and(|reusable|
             reusable.matches(self.translate, &kuna_base::address::Address::new(Rc::clone(&self.code_space), vma)));
         if let Some(cached) = self.cache.get(&vma) {
@@ -894,10 +906,12 @@ pub fn run_aif(
     aifpoolslide: Option<&kuna_decomp::architecture::Architecture>,
 ) -> Vec<u64> {
     run_aif_sharing(listing, translate, code_space, exec_ranges, aifstrict, aifcorroborate, aifbracket,
-        aifpoolslide, None)
+        aifpoolslide, None, None)
 }
 
-/// [`run_aif`] over decodes shared through `memo`.
+/// [`run_aif`] over decodes shared through `memo`. With `code_data` (a
+/// Borland-linked PE32) no candidate decodes through the code segment's data,
+/// and every accepted body adds the data it reads.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_aif_sharing(
     listing: &Listing,
@@ -909,10 +923,12 @@ pub(crate) fn run_aif_sharing(
     aifbracket: Option<&kuna_aifbracket::BracketEvidence>,
     aifpoolslide: Option<&kuna_decomp::architecture::Architecture>,
     memo: Option<&Rc<crate::listing::kuna_decodememo::DecodeMemo>>,
+    code_data: Option<&RefCell<crate::entry::kuna_borlandcode::CodeData>>,
 ) -> Vec<u64> {
     let _probe = arm_gap_probe_scope(translate);
     let poolslide = aifpoolslide.map(|arch| (arch, Rc::clone(&code_space)));
     let mut decoder = GapDecoder::new(translate, code_space, exec_ranges);
+    decoder.code_data = code_data;
     decoder.share(memo);
     let policy = GapWalk {
         strict: aifstrict, corroborate: aifcorroborate, bracket: aifbracket, noppad: true,
@@ -1056,6 +1072,7 @@ fn aif_candidates(
             }
         }
     }
+    sweep_case_labels(decoder, listing);
     let mut cursor = if stride.is_some() {
         listing.first_undefined_at_or_after(0)
     } else {
@@ -1152,6 +1169,13 @@ fn aif_candidates(
             let probe = if (pool_end.is_none() && filler == kuna_aifnoppad::Filler::Blocked)
                 || padding_entry.is_some_and(|at| !entry_allowed(decoder, at)) {
                 Probe::Reject
+            } else if decoder.code_data.is_some_and(|data| data.borrow().after_pool(gap_start)) {
+                // (kuna `borlandcode`) The code after a table or constant pool is
+                // the next function: only its validity is checked.
+                check_valid_subroutine_with_policy(decoder, listing, gap_start, gap_start, gap_hi, false, None)
+                    .map(|(body, _)| body)
+                    .or_else(|| short_return(decoder, gap_start))
+                    .map_or(Probe::Reject, Probe::Accept)
             } else {
                 probe_gap_start(decoder, listing, &hist, gap_start, gap_hi, aifcorroborate, padding_entry)
             };
@@ -1195,6 +1219,7 @@ fn aif_candidates(
                 if let Some(lits) = &mut literals {
                     lits.add_body(listing, decoder, body);
                 }
+                note_code_data(decoder, listing, body);
                 for &at in body {
                     // Without a declared slot width retain the ordinary start-only policy.
                     let last = stride.map_or(at, |_| at.saturating_add(u64::from(decoder.recorded(at).len - 1)));
@@ -1245,6 +1270,61 @@ fn aif_candidates(
     }
 
     accepted.into_iter().collect()
+}
+
+/// (kuna `borlandcode`) Add the constants the instructions at `body` read,
+/// unless those bytes are the instructions themselves.
+fn note_code_data<'b>(decoder: &mut GapDecoder, listing: &Listing, body: impl IntoIterator<Item = &'b u64> + Clone) {
+    let Some(data) = decoder.code_data else { return };
+    let spans: BTreeMap<u64, u64> =
+        body.clone().into_iter().map(|&at| (at, at + u64::from(decoder.recorded(at).len))).collect();
+    let is_code = |va: u64| {
+        spans.range(..=va).next_back().is_some_and(|(_, &end)| va < end)
+            || (0..16).filter_map(|k| va.checked_sub(k)).find_map(|at| listing.instruction_at(at))
+                .is_some_and(|insn| va < insn.addr + u64::from(insn.len))
+    };
+    for &at in body {
+        let insn = decoder.recorded(at);
+        data.borrow_mut().note(at, insn.len, &insn.mnemonic, &insn.operands, is_code);
+    }
+}
+
+/// (kuna `borlandcode`) A function under the validity floor after a constant
+/// pool: straight-line instructions up to a return (`and eax,0x3f; ret`).
+fn short_return(decoder: &mut GapDecoder, entry: u64) -> Option<BTreeSet<u64>> {
+    let mut body = BTreeSet::new();
+    let mut at = entry;
+    while body.len() < MIN_SUBROUTINE_INSNS {
+        let insn = decoder.probe(at)?;
+        body.insert(at);
+        match insn.kind {
+            FlowKind::Return => return Some(body),
+            FlowKind::Fallthrough if insn.flows.is_empty() => at += u64::from(insn.len),
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// (kuna `borlandcode`) The code a switch table names runs straight on from
+/// each case label; the constants it reads are known before the gap walk
+/// reaches them.
+fn sweep_case_labels(decoder: &mut GapDecoder, listing: &Listing) {
+    let Some(data) = decoder.code_data else { return };
+    let labels = data.borrow().labels();
+    for label in labels {
+        let mut run = Vec::new();
+        let mut at = label;
+        while run.len() < MAX_FOLLOW_INSNS && !listing.is_instruction_start(at) {
+            let Some(insn) = decoder.probe(at) else { break };
+            run.push(at);
+            if insn.is_terminal || !matches!(insn.kind, FlowKind::Fallthrough | FlowKind::ConditionalBranch | FlowKind::Call) {
+                break;
+            }
+            at += u64::from(insn.len);
+        }
+        note_code_data(decoder, listing, &run);
+    }
 }
 
 /// First sorted, disjoint decoder window containing or following `at`.

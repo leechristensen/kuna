@@ -28,6 +28,7 @@ pub(crate) fn run(
     pointer_entries: Vec<u64>,
     bracket: Option<&super::kuna_aifbracket::BracketEvidence>,
     memo: Option<&Rc<crate::listing::kuna_decodememo::DecodeMemo>>,
+    code_data: Option<&std::cell::RefCell<crate::entry::kuna_borlandcode::CodeData>>,
 ) -> CheckedAif {
     let mut straight_line = std::collections::BTreeSet::new();
     let poolslide = (arch.analysis_aifpoolslide && crate::loadimage_object::is_arm32_language(&arch.archid))
@@ -56,6 +57,7 @@ pub(crate) fn run(
             bracket,
             poolslide,
             memo,
+            code_data,
         )
     };
     let mut pool_entries = Vec::new();
