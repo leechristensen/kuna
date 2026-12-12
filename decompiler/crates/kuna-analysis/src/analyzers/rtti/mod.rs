@@ -61,6 +61,7 @@
 //! vftable, or any malformed structure yields an **empty** output — never a panic.
 
 pub mod kuna_borlandrtti;
+pub mod kuna_itaniumclasses;
 pub mod kuna_itaniumctors;
 pub mod kuna_itaniumrtti;
 pub mod models;

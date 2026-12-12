@@ -626,9 +626,7 @@ impl GraphSigManager {
         Self::with_settings(get_settings())
     }
 
-    /// (kuna) Construct with an explicit settings word instead of the
-    /// process-global one, so a caller signing many functions never races
-    /// another reader of [`get_settings`].
+    /// Construct with the search corpus's settings, without changing global state.
     pub fn with_settings(setting: u32) -> KunaResult<GraphSigManager> {
         if !Self::test_settings(setting) {
             return Err(KunaError::lowlevel("Bad signature settings"));

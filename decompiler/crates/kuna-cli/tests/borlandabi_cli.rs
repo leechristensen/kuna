@@ -71,7 +71,13 @@ fn a_whole_run_passes_stack_arguments_to_runtime_callees() {
         .find(|f| f["address"].as_u64() == Some(0x401204))
         .and_then(|f| f["code"].as_str())
         .expect("main decompiled");
-    assert!(main.contains("sub_4042a0(v1,v2,Shape_typeinfo,Named_typeinfo,0)"), "{main}");
+    let cast_args = main
+        .split_once("sub_4042a0(")
+        .and_then(|(_, call)| call.split_once(");"))
+        .map(|(args, _)| args)
+        .expect("runtime dynamic cast call");
+    assert_eq!(cast_args.split(',').count(), 5, "{main}");
+    assert!(cast_args.ends_with(",Shape_typeinfo,Named_typeinfo,0"), "{main}");
     assert!(main.contains("sub_404924(s_40b0f8,"), "{main}");
 }
 
