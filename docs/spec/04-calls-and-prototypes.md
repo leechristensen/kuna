@@ -3715,6 +3715,30 @@ stub does not cast its own result. Partial register results, multiple selected o
 resources do not establish this x87 scalar protocol. Value width remains ten
 bytes; stack slots retain the architecture's aligned object size.
 
+On i386, before return recovery and call linking, `kuna_x87callreturn` checks
+`void` and integer declarations against the decoded body. Its bounded walk
+starts with an empty x87 stack and follows the register copies used by SLEIGH
+to model stack movement. It can track all eight slots and rejects a ninth
+push. It uses an extended floating-point result in `ST0` when every return
+has exactly one live slot and the convention supports that result. It also
+checks that the machine stack is balanced at each return, since Delphi can
+use `RET` to dispatch to a local label. Ambiguous flow, opaque instructions,
+and custom return storage or effects leave the declaration in force. The
+function header shows the observed and declared slot counts, including when
+returns disagree, and corrected call sites name the callee.
+`tests/stages/kuna-x87callreturn.xml` covers eight live slots, a leaked slot
+on one exit, an internal `RET`, and an integer conversion. [Delphi Win32 ABI](https://docwiki.embarcadero.com/RADStudio/Athens/en/Program_Control_%28Delphi%29)
+· [Delphi 6 `Val` report](https://github.com/pleriche/FastMM4/issues/85)
+· [Delphi 7 `finally` dispatch](https://github.com/NosCoreIO/NosCore.ClientLab/blob/main/docs/STATUS.md#what-we-learned-non-obvious-read-before-changing-things)
+· [Delphi `Trunc` disassembly](https://stackoverflow.com/questions/22210233/invalid-floating-point-operation-calling-trunc)
+
+The Borland i386 models use the joined `EDX:EAX` register pair for 64-bit
+integer results and a hidden result pointer for eight-byte aggregates.
+The Borland C++ 5.02 fixture verifies the register result for conversions
+from `double` under `__fastcall`, `__cdecl`, and `__stdcall`.
+Return recovery drops the high word left by the runtime conversion when
+every exit uses a separate 32-bit sum or reloads a global into `EAX`.
+
 A RETURN reached only along branch edges whose conditions literals already
 decide the other way is not scored
 (`decompiler/crates/kuna-decomp/src/p4_calls/kuna_bejoin.rs (never_reached)`).

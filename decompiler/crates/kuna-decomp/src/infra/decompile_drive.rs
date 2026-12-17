@@ -1515,6 +1515,7 @@ fn run_jumptable_pipeline(
 fn run_pipeline(arch: &mut Architecture, fd: &mut Funcdata, action: &str) -> KunaResult<int4> {
     let _load = arch.load_scope();
     arch.allacts.set_current(action)?;
+    crate::p4_calls::kuna_x87callreturn::seed(arch, fd);
     // The action loop's in-loop restart cannot re-follow flow (no SLEIGH
     // translator inside `allacts`); it hands a pending restart up here via
     // `ctx.reflow_requested`.  This outer loop owns `&mut Architecture`, so it can
@@ -1664,6 +1665,7 @@ pub(crate) fn seed_after_reflow(arch: &mut Architecture, fd: &mut Funcdata) {
     // silently loses its veto on every restarted function.  Cached, so this
     // is a map lookup per call.
     crate::kuna_rustabi::seed_callee_return_writes(arch, fd);
+    crate::p4_calls::kuna_x87callreturn::seed(arch, fd);
     // (kuna `bejoin evidence`) And the wide-return verdicts.
     crate::kuna_bejoin::seed_wide_returns(arch, fd);
     crate::p4_calls::kuna_callwide::seed(arch, fd);

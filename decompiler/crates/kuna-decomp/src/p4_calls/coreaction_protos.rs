@@ -235,6 +235,7 @@ impl Action for ActionPrototypeTypes {
         // win, so it now runs UNCONDITIONALLY (matching C++ `funcp.setScope`'s
         // `resetLocalWindow` at funcdata.cc:70).
         data.reset_local_window();
+        crate::p4_calls::kuna_x87callreturn::repair_function(data);
         // funcp.hasThisPointer() -> prepareThisPointer(): STUB(W4) — the default
         // models in the recovery path have no `this` pointer.
 
@@ -651,6 +652,7 @@ impl Action for ActionDefaultParams {
                     true,
                 );
             }
+            crate::p4_calls::kuna_x87callreturn::repair_call(data, i);
             if let Err(error) = crate::kuna_callmechanisms::apply_return(data, i) {
                 data.kuna_call_mechanisms.failure = Some(error.to_string());
                 return 0;
@@ -1964,6 +1966,7 @@ impl Action for ActionReturnRecovery {
             let handed_back =
                 whole_pair.is_none() && crate::p4_calls::kuna_bejoinpass::settle_return(data, &mut active, &return_ops);
             crate::p4_calls::kuna_passthrough::recover_declared_result(data, &mut active, &return_ops);
+            crate::kuna_retcallhalf::drop_borland_truncation_high_word(data, &mut active, &return_ops);
             let manager_rc = data.get_arch().manage.clone();
             let _ = data.get_func_proto().derive_output_map(&mut active, &manager_rc);
             crate::p4_calls::kuna_voidret::whole_or_none(data, &mut active);

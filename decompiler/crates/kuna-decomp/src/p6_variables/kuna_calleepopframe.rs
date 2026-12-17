@@ -135,9 +135,35 @@ fn rereserved(
         return match instruction_kind(data, cur) {
             Instruction::Call => lowered.checked_sub(step),
             Instruction::Push => None,
+            Instruction::Other if data.get_arch().borland_language
+                && matches!(lowered, 4 | 8)
+                && x87_push(data, spacebase, cur, lowered) => None,
             Instruction::Other => Some(lowered),
         };
     }
+}
+
+/// Borland pushes a floating argument with SUB followed by FSTP into the new
+/// slot. A few register instructions can be scheduled between the two.
+fn x87_push(data: &Funcdata, spacebase: &Address, adjustment: OpId, width: int4) -> bool {
+    let Some(mut current) = data.obank().get(adjustment) else { return false };
+    let stack = current.get_out();
+    for _ in 0..24 {
+        let Some(op) = current.basic_neighbours().1.and_then(|id| data.obank().get(id)) else { break };
+        if op.is_call() || at_address(data, op.get_out(), spacebase) {
+            break;
+        }
+        if op.code() == OpCode::CPUI_STORE && op.get_in(1) == stack {
+            return op.get_in(2).and_then(|id| data.vbank().get(id)).is_some_and(|value| {
+                value.get_size() == width && value.get_def().and_then(|id| data.obank().get(id))
+                    .filter(|def| def.code() == OpCode::CPUI_FLOAT_FLOAT2FLOAT)
+                    .and_then(|def| def.get_in(0)).and_then(|id| data.vbank().get(id))
+                    .is_some_and(|value| value.get_size() == 10)
+            });
+        }
+        current = op;
+    }
+    false
 }
 
 enum Instruction {

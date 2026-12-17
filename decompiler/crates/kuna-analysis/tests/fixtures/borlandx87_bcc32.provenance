@@ -1,0 +1,20 @@
+Win32 x87 and integer-result witness built with Borland C++ 5.02 and Turbo
+Assembler 5.2 under Wine. The C bodies exercise compiler-selected call and
+return sequences. The inline assembly pins the Starsiege staging sequence,
+the stack depth controls, the exact qword transfer, and the Delphi controls.
+The original executable exits zero under Wine after checking the staged sum,
+all three 64-bit return conventions, eight live x87 values, the ninth-push
+fault, a leaked slot on one exit, and a qword above 2^53.
+
+Copy borlandx87_bcc32.c to probe.c in the build directory, then run:
+
+  bcc32 -5 -O2 -a4 -k- -x- -pr -tWC -c -IC:\BC5\INCLUDE probe.c
+  ilink32 @link.rsp
+
+Put the following line in link.rsp and put TASM32 on PATH:
+
+  -Tpe -ap -c -x -LC:\BC5\LIB c0x32.obj probe.obj,probe.exe,,import32.lib cw32.lib
+
+Rename probe.exe to borlandx87_bcc32.exe. ILINK32 stamps its output.
+SHA-256 of the checked-in image:
+2b049c1f95cbe937b60053269468dcfa86dcb137857b38933bd47635ab099cc3

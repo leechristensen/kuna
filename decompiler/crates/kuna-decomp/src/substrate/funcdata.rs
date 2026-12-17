@@ -623,6 +623,8 @@ pub struct Funcdata {
         (int4, kuna_base::types::uintb),
         std::rc::Rc<crate::kuna_rustabi::CalleeReturnWrites>,
     >,
+    pub(crate) kuna_x87_return_depths: std::collections::BTreeMap<Address, u16>,
+    pub(crate) kuna_x87_original_output: Option<crate::fspec::ParameterPieces>,
     /// (kuna `callkeep`) Per direct-call-target union of the writes of the
     /// callee and every function it calls, for a callee whose own walk stopped at
     /// a returning call ([`crate::p4_calls::kuna_callkeep`]).
@@ -1079,6 +1081,8 @@ impl Funcdata {
             kuna_wrapped_wire_storage: std::collections::BTreeMap::new(),
             kuna_wire_symbol_for_high: std::collections::BTreeMap::new(),
             kuna_callee_ret_writes: std::collections::HashMap::new(),
+            kuna_x87_return_depths: std::collections::BTreeMap::new(),
+            kuna_x87_original_output: None,
             kuna_callee_tree_writes: std::collections::HashMap::new(),
             kuna_argkeep_trees: std::collections::HashMap::new(),
             kuna_argkeep_carried: std::collections::HashMap::new(),
@@ -5115,6 +5119,10 @@ impl Funcdata {
         self.open_dispatch_returns.clear();
         self.kuna_fpu_trunc_views.clear();
         self.kuna_x87_empty_returns.clear();
+        self.kuna_x87_return_depths.clear();
+        if let Some(output) = self.kuna_x87_original_output.take() {
+            self.funcp.set_output(&output);
+        }
         self.kuna_stack_scopes.clear();
         self.kuna_stack_scope_holds.clear();
         self.kuna_stack_call_sp.clear();

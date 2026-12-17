@@ -1,0 +1,32 @@
+<decompilertest>
+<binaryimage arch="x86:LE:32:default:windows">
+<bytechunk space="ram" offset="0x100000" readonly="true">c3</bytechunk>
+<symbol space="ram" offset="0x100000" name="harness_stub"/>
+</binaryimage>
+<script>
+  <com>clear architecture</com>
+  <com>load file decompiler/crates/kuna-analysis/tests/fixtures/borlandx87_bcc32.exe</com>
+  <com>read symbols</com>
+  <com>map function r0x401108 distance</com>
+  <com>map function r0x401134 enqueue</com>
+  <com>map function r0x4011c8 staged</com>
+  <com>map function r0x401224 wide_result</com>
+  <com>map function r0x401234 copy_qword</com>
+  <com>map prototype 0x401108 int distance(float left,float right)</com>
+  <com>map prototype 0x401134 int enqueue(int a,int b,int c,int d,int e,int f,int g,float cost,int h)</com>
+  <com>load addr 0x4011c8</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>load addr 0x401224</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>map prototype 0x401234 void copy_qword(long long *source,long long *destination)</com>
+  <com>load addr 0x401234</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="Borland stacks a new floating argument without changing the callback pop" min="1" max="1">enqueue\(0xb,0xc,0xd,d,e,f,g,\(float4\)\(v2 \+ \(float10\)\(float4\)v1\),-1\)</stringmatch>
+<stringmatch name="Borland float-to-Int64 returns both register halves" min="1" max="1">int8 wide_result\(float8 a0\)</stringmatch>
+<stringmatch name="Borland qword transfer keeps all integer bits" min="1" max="1">\*destination = \*source;</stringmatch>
+</decompilertest>

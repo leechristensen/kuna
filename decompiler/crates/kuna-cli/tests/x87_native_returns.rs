@@ -74,11 +74,20 @@ fn raw_extended_loads_round_trip_through_native_i386_calls() {
         "--sleighpath",
         specs.to_str().unwrap(),
         "--assert",
-        "prototype sample void sample(void)",
+        "prototype sample void sample(float10 x)",
         "--assert-strict",
     ]);
     assert_eq!(status, 0, "{error}");
-    assert!(declared.contains("void sample(void)"), "{declared}");
+    assert!(
+        declared.contains("long double sample(long double x)"),
+        "{declared}"
+    );
+    assert!(
+        declared.contains("x87 return occupies 1 stack slot, declared return occupies 0"),
+        "{declared}"
+    );
+    code.push_str(&declared.replacen(" sample(", " corrected_sample(", 1));
+    code.push('\n');
     let c = source.with_extension("c");
     std::fs::write(&c, format!(r#"
 typedef long double float10;
@@ -103,6 +112,7 @@ static int test(void) {{
     for (unsigned i = 0; i < sizeof(values)/sizeof(values[0]); ++i) {{
         long double left = values[i], right = values[(i+1) % (sizeof(values)/sizeof(values[0]))];
         if (differs(sample(left), regenerated_sample(left))) return 1;
+        if (differs(sample(left), corrected_sample(left))) return 3;
         for (int choice = 0; choice < 2; ++choice)
             if (differs(sample_choice(choice,left,right), regenerated_sample_choice(choice,left,right))) return 2;
     }}

@@ -4615,7 +4615,10 @@ control-word computation dies and the function prints `(int)x`. A conversion
 whose output dead-code removal has already cleared is deleted instead, since
 its only remaining effect would be the unmodeled status flags. Precision
 control, exception masks and infinity control do not change the result of an
-in-range conversion. *Bounds:* a control word with unknown, nearest, downward or
+in-range conversion. A direct `FILD qword` followed by `FISTP qword` of the
+unmodified 80-bit result becomes an eight-byte copy. The 64-bit significand
+represents every signed 64-bit input exactly, so the conversion back is exact
+under every rounding mode. *Bounds:* a control word with unknown, nearest, downward or
 upward rounding keeps the opaque operation; out-of-range and NaN operands, which
 x87 converts to the integer indefinite value when invalid is masked, take
 `FLOAT_TRUNC`'s unspecified result, as for `FISTTP`. Not settable: the rewrite

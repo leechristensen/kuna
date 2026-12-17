@@ -117,3 +117,23 @@ fn an_interrupt_thunk_table_is_not_emulator_code() {
     assert!(on.contains("FLD ST3"), "{on}");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn borland_502_dos_fixups_decode_the_compiled_float_operations() {
+    let image = common::fixture("borlandx87dos_bcc502.exe");
+    let exe = image.as_str();
+    // The TLINK map places _TWICE at 0000:0293 in the load module.
+    let decoded = stdout(&["disassemble", exe, "0x10293-0x102aa"]);
+    for instruction in [
+        "cd354604              FLD",
+        "cd344604              FADD",
+        "cd351c                FSTP",
+        "cd3d                  WAIT",
+    ] {
+        assert!(decoded.contains(instruction), "{decoded}");
+    }
+    let off = stdout(&["disassemble", exe, "0x10293-0x102aa", "--option", "fpuemu", "off"]);
+    assert!(off.contains("INT 0x35") && !off.contains("FSTP"), "{off}");
+    let code = stdout(&["decompile", exe, "0x10293"]);
+    assert!(code.contains("*a1 = (float)((long double)a0 + (long double)a0);"), "{code}");
+}

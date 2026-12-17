@@ -9,7 +9,7 @@ normative descriptions are in the spec chapters it points to.
 
 | Piece | Where | What it does |
 |---|---|---|
-| `borlandabi` | chapter 01 §1.2, chapter 04 (`pushorder`) | Recognizes a Borland-linked PE32 and loads `x86borland.cspec`: register arguments in EAX, EDX, ECX, stack arguments pushed first to last, floats on the stack, ST0 results. |
+| `borlandabi` | chapter 01 §1.2, chapter 04 (`pushorder`) | Recognizes a Borland-linked PE32 and loads `x86borland.cspec`: register arguments in EAX, EDX, ECX, stack arguments pushed first to last, float results in ST0, and `__int64` results in EDX:EAX. |
 | Windows API imports | chapter 01 (`win32sigs`) | Bound to `__stdcall` when the default model is not; Borland's `cw32*`/`cc32*` runtime DLLs are `__cdecl`. |
 | Callee model binding | chapter 04 (`protoorder`) | A callee resolved to `__stdcall` keeps it for its later callers in a whole-binary run. |
 | Float-only stack arguments | chapter 04 (`pushorder`) | Unused register holes ahead of float stack arguments are not parameters. |
@@ -17,11 +17,14 @@ normative descriptions are in the spec chapters it points to.
 | `borlandrtti` | chapter 01 (Borland RTTI) | Type descriptors name classes, vtables, virtual methods and destructors, and bound the descriptors' bytes. |
 | `gobool` (Borland arm) | chapter 04 | One-byte results and arguments set only in AL, DL or CL lose their stale upper bytes. |
 | `_ftol` helpers | chapter 01 (call fixups) | Borland's runtime `_ftol` and the `fistp dword` variant are read as casts. |
+| x87 spills | chapter 06 (`calleepopframe`) | A slot allocated for an x87 store after a call keeps its original stack offset. |
 | `--symbols FILE` | chapter 00 (signature query), `docs/cli.md` | Exact prototypes from Borland linker names (parsed by `borlandunmangler`), with the return, `this` and a static's list stated beside them; each function is lifted under its own and every call to it passes exactly its arguments. Structures are passed on the stack whatever their size; a structure return is a hidden pointer after the declared parameters. |
 
-Fixtures, all built with Borland C++ 5.02 under Wine, are under
+The Win32 fixtures are under
 `decompiler/crates/kuna-analysis/tests/fixtures/borland*_bcc32.*` with their
-provenance files; the CLI tests are `decompiler/crates/kuna-cli/tests/borland*_cli.rs`.
+Borland C++ 5.02 build commands. The `borlandx87dos_bcc502` fixture uses the
+same compiler's 16-bit toolchain and TLINK to exercise the DOS x87 emulator
+fixups. The CLI tests are in `borland*_cli.rs` and `dos_fpuemu_cli.rs`.
 
 ## Measured baseline
 

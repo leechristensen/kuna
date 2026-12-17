@@ -1,7 +1,7 @@
 //! An x87 integer conversion whose control word provably selects round-toward-zero
 //! is the C conversion `(intN)x`: rewrite `x87_float_to_intN(x, cw)` to
 //! `FLOAT_TRUNC(x)` when bits 10-11 of `cw` are known to be set, and drop it when
-//! its result is unused.
+//! its result is unused. An exact 64-bit integer round trip needs no rounding.
 
 use kuna_base::types::{int4, uint4};
 use kuna_num::opcodes::OpCode;
@@ -13,6 +13,20 @@ use crate::funcdata::Funcdata;
 pub const USEROP_NAMES: [&[u8]; 3] = [b"x87_float_to_int16", b"x87_float_to_int32", b"x87_float_to_int64"];
 
 const ROUND_TOWARD_ZERO: u64 = 0x0c00;
+
+/// `FILD qword` represents every signed 64-bit integer exactly in the 80-bit
+/// format. `FISTP qword` of that unmodified value writes the original bits.
+fn exact_qword(data: &Funcdata, value: VarnodeId) -> Option<VarnodeId> {
+    let extended = data.vbank().get(value)?;
+    if extended.get_size() != 10 {
+        return None;
+    }
+    let load = data.obank().get(extended.get_def()?)?;
+    if load.code() != OpCode::CPUI_FLOAT_INT2FLOAT {
+        return None;
+    }
+    load.get_in(0).filter(|&id| data.vbank().get(id).is_some_and(|v| v.get_size() == 8))
+}
 
 /// Bits of `vn` that are 1 on every path through bit operations, copies and joins;
 /// `budget` bounds the definitions visited.
@@ -90,7 +104,21 @@ impl Rule for RuleX87Truncate {
         let selected = data.vbank().get(id).is_some_and(|v| {
             v.is_constant() && data.get_arch().x87_float_to_int_userops.contains(&(v.get_offset() as uint4))
         });
-        if !selected || known_ones(data, control, &mut 32) & ROUND_TOWARD_ZERO != ROUND_TOWARD_ZERO {
+        if !selected {
+            return 0;
+        }
+        if o.get_out().and_then(|id| data.vbank().get(id)).is_some_and(|v| v.get_size() == 8) {
+            if let Some(original) = o.get_in(1).and_then(|id| exact_qword(data, id)) {
+                if data.op_set_input(op, original, 1).is_err() {
+                    return 0;
+                }
+                data.op_remove_input(op, 2);
+                data.op_remove_input(op, 0);
+                data.op_set_opcode(op, crate::typeop::type_op_for(OpCode::CPUI_COPY));
+                return 1;
+            }
+        }
+        if known_ones(data, control, &mut 32) & ROUND_TOWARD_ZERO != ROUND_TOWARD_ZERO {
             return 0;
         }
         if !used {

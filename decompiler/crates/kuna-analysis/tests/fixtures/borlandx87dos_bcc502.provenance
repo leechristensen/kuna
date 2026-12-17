@@ -1,0 +1,17 @@
+16-bit MS-DOS executable compiled with Borland C++ 5.02 under Wine and linked
+with Turbo Link 7.1.32.2 under DOSBox. Copy borlandx87dos_bcc502.c to dosfull.c.
+
+  bcc -ms -f -c -IC:\BC5\INCLUDE dosfull.c
+  tlink /m @doslink.rsp
+
+Use this line in doslink.rsp, with the compiler directory mounted as C:\BC:
+
+  C:\BC\LIB\C0S.OBJ+DOSFULL.OBJ,DOSPROBE.EXE,DOSPROBE.MAP,C:\BC\LIB\EMU.LIB+C:\BC\LIB\MATHS.LIB+C:\BC\LIB\CS.LIB
+
+The map places _TWICE at 0000:0293, where the linked code contains interrupt
+fixups for FLD, FADD, FSTP, and WAIT. Running DOSPROBE.EXE under DOSBox 0.74-3
+prints BC502 DOS X87 OK after checking the positive and negative sums.
+
+Rename DOSPROBE.EXE to borlandx87dos_bcc502.exe.
+SHA-256 of the checked-in image:
+1820f898debc77942152432a5feabdfcc1c05c35be1bd1f4bf98080b5d43b621

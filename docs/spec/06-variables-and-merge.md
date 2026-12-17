@@ -4357,6 +4357,12 @@ push-style frame by a raise, and a push-style caller that defers a cleanup and
 lowers the stack for the next call's alignment fails the store test, since the
 alignment slots are never written.
 
+Borland can reserve four or eight bytes with `sub esp,n` and push an x87
+argument with `fstp [esp]` a few instructions later. A float store to the
+first byte of the new slot before the next call or stack adjustment identifies
+this sequence. The stack solver leaves the fixed-frame guess out so a value
+spilled before the call keeps the same stack offset on reload.
+
 (kuna) The slots are measured from the stack pointer at the call read back
 through constant adjustments. A call whose pop its declaration states reaches
 the solver as an INDIRECT with an exact equation rather than an `INT_ADD`

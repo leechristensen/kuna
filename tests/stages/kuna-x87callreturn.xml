@@ -1,0 +1,82 @@
+<decompilertest>
+<binaryimage arch="x86:LE:32:default:windows">
+<!-- use_fp calls return_fp, adds a memory operand to ST0 and stores the result.
+     The remaining functions are synthetic reproductions of relevant Delphi shapes.
+     maybe_fp leaks one slot only on error, as in the Delphi 6 Val report.
+     full_stack reduces eight occupied slots to one result, while overflow pushes nine.
+     finally_dispatch uses RET for an internal transfer, as in Delphi 7 try/finally.
+     trunc_to_i64 consumes ST0 and returns its conversion in EDX:EAX. -->
+<bytechunk space="ram" offset="0x1000" readonly="true">
+e8fb000000d80500120000d91d04120000c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1100" readonly="true">
+d9e8c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1110" readonly="true">
+d9e88b44240485c07506d91d04120000c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1130" readonly="true">
+d9e8d9e8d9e8d9e8d9e8d9e8d9e8d9e8dec1dec1dec1dec1dec1dec1dec1c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1150" readonly="true">
+d9e8d9e8d9e8d9e8d9e8d9e8d9e8d9e8d9e8dec1dec1dec1dec1dec1dec1dec1dec1c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1180" readonly="true">
+d9e86888110000c3ddd8b807000000c3
+</bytechunk>
+<bytechunk space="ram" offset="0x11a0" readonly="true">
+d9e8df3d10120000a1101200008b1514120000c3
+</bytechunk>
+<bytechunk space="ram" offset="0x1200">
+000000400000000000000000000000000000000000000000
+</bytechunk>
+<symbol space="ram" offset="0x1000" name="use_fp"/>
+<symbol space="ram" offset="0x1100" name="return_fp"/>
+<symbol space="ram" offset="0x1110" name="maybe_fp"/>
+<symbol space="ram" offset="0x1130" name="full_stack"/>
+<symbol space="ram" offset="0x1150" name="overflow"/>
+<symbol space="ram" offset="0x1180" name="finally_dispatch"/>
+<symbol space="ram" offset="0x11a0" name="trunc_to_i64"/>
+</binaryimage>
+<script>
+  <com>option commentinstruction warning on</com>
+  <com>map prototype 0x1000 void use_fp(void)</com>
+  <com>map prototype 0x1100 int return_fp(void)</com>
+  <com>map prototype 0x1110 int maybe_fp(int status)</com>
+  <com>map prototype 0x1130 int full_stack(void)</com>
+  <com>map prototype 0x1150 int overflow(void)</com>
+  <com>map prototype 0x1180 int finally_dispatch(void)</com>
+  <com>map prototype 0x11a0 long long trunc_to_i64(void)</com>
+  <com>lo fu use_fp</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu return_fp</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu maybe_fp</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu full_stack</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu overflow</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu finally_dispatch</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>lo fu trunc_to_i64</com>
+  <com>decompile</com>
+  <com>print C</com>
+  <com>quit</com>
+</script>
+<stringmatch name="The call defines the ST0 value" min="1" max="1">v1 = return_fp\(\);</stringmatch>
+<stringmatch name="The caller adds to the returned ST0 value" min="1" max="1">dat_1204 = \(float4\)\(v1 \+ \(float10\)dat_1200\);</stringmatch>
+<stringmatch name="The call-site warning names the callee" min="1" max="1">return_fp returns 1 x87 stack slot, declared return occupies 0</stringmatch>
+<stringmatch name="The callee reports its declaration mismatch" min="1" max="1">float10 return_fp\(void\).*x87 return occupies 1 stack slot, declared return occupies 0</stringmatch>
+<stringmatch name="A path that returns with an empty stack defeats the proof" min="1" max="1">int4 maybe_fp\(int4 status\).*x87 stack slot counts at return \(0, 1\), declared return occupies 0</stringmatch>
+<stringmatch name="An eight-element stack can reduce to one floating result" min="1" max="1">float10 full_stack\(void\).*x87 return occupies 1 stack slot, declared return occupies 0</stringmatch>
+<stringmatch name="A ninth push invalidates the x87 result proof" min="1" max="1">^int4 overflow\(void\)$</stringmatch>
+<stringmatch name="A RET that dispatches inside a Delphi function cannot prove an x87 return" min="1" max="1">^int4 finally_dispatch\(void\)</stringmatch>
+<stringmatch name="An x87-to-integer conversion retains the EDX:EAX return" min="1" max="1">^(int8|longlong) trunc_to_i64\(void\)</stringmatch>
+</decompilertest>

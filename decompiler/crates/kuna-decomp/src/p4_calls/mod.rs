@@ -95,6 +95,7 @@ pub mod kuna_vfpcorepair; // (kuna) a double handed on whole in a core register 
 pub mod kuna_vfpstackvararg; // (kuna) a double a printf-style call takes on the stack is a double parameter
 pub mod kuna_armfloatreturn; // (kuna) an ARM hard-float function returns and takes whole VFP values
 pub mod kuna_x87return;
+pub(crate) mod kuna_x87callreturn;
 pub mod kuna_narrowext; // (kuna) a narrow integer argument or return value is extended as the ABI states
 pub mod kuna_narrowret; // (kuna) a call reads the narrow value its callee returns zero-extended
 pub mod kuna_wordreturn; // (kuna) a constant a 32-bit write leaves in the 64-bit return register is the returned word

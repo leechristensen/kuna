@@ -275,6 +275,66 @@ fn word_source(data: &Funcdata, mut word: (VarnodeId, u64)) -> Option<(VarnodeId
     None
 }
 
+/// Borland uses the same x87 helper for an `int` cast and an `__int64`
+/// cast. It can leave the helper's high word in EDX after replacing EAX
+/// with a 32-bit sum or reloading EAX from a global.
+pub(crate) fn drop_borland_truncation_high_word(
+    data: &Funcdata,
+    active: &mut ParamActive,
+    returns: &[OpId],
+) {
+    if !data.get_arch().borland_language || data.get_func_proto().is_output_locked() {
+        return;
+    }
+    let manager = data.get_arch().manage();
+    let Some(ram) = manager.get_default_data_space() else { return };
+    let Some(registers) = manager.register_lookup() else { return };
+    let slot = |name| {
+        let reg = registers.probe_register(name)?;
+        let address = Address::new(reg.space?, reg.offset);
+        (0..active.get_num_trials()).find(|&index| {
+            let trial = active.get_trial(index);
+            trial.is_active() && trial.get_size() == 4 && *trial.get_address() == address
+        })
+    };
+    let (Some(low), Some(high)) = (slot("EAX"), slot("EDX")) else { return };
+    let mut matched = false;
+    for &id in returns {
+        let Some(ret) = data.obank().get(id) else { return };
+        if ret.is_dead() || ret.get_halt_type() != 0 || crate::kuna_bejoin::never_reached(data, id) {
+            continue;
+        }
+        let word = |index| {
+            ret.get_in(active.get_trial(index).get_slot())
+                .and_then(|value| word_source(data, (value, 0)))
+        };
+        let (Some((result, 0)), Some((conversion, 4))) = (word(low), word(high)) else { return };
+        let def = |value| data.vbank().get(value)?.get_def().and_then(|id| data.obank().get(id));
+        if !def(conversion).is_some_and(|op| op.code() == OpCode::CPUI_FLOAT_TRUNC) {
+            return;
+        }
+        let narrow_sum = def(result).is_some_and(|op| {
+            op.code() == OpCode::CPUI_INT_ADD
+                && (0..2).any(|i| {
+                    op.get_in(i).and_then(|value| word_source(data, (value, 0))) == Some((conversion, 0))
+                })
+        });
+        // A global reload can still be free here because its heritage is
+        // deferred. It has a concrete data address and overwrote EAX.
+        let global_reload = def(result).is_none()
+            && data.vbank().get(result).is_some_and(|value| {
+                value.get_addr().get_space().is_some_and(|space| space.get_index() == ram.get_index())
+            });
+        if !narrow_sum && !global_reload {
+            return;
+        }
+        matched = true;
+    }
+    if matched {
+        active.get_trial_mut(high).mark_inactive();
+    }
+}
+
 fn whole_words(
     data: &Funcdata,
     hi: (VarnodeId, u64),
